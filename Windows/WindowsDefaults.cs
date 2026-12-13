@@ -21,6 +21,8 @@ internal interface IHomeStore
     void Save(SwitchState? state);
 }
 
+internal sealed class DefaultChangedException(string message) : InvalidOperationException(message);
+
 internal sealed class WindowsDefaults(IHomeStore store)
 {
     public static string Variable(Provider provider) => provider switch
@@ -47,6 +49,15 @@ internal sealed class WindowsDefaults(IHomeStore store)
 
     public bool Uses(Profile profile) => Matches(store.Read(), profile);
 
+    public bool FinishPending(Profile expected)
+    {
+        var state = store.Load();
+        if (state?.Previous == null || state.Target != expected.Home ||
+            store.Read() != new HomeValue(state.Target)) return false;
+        store.Save(state with { Previous = null });
+        return true;
+    }
+
     public (Profile? Active, string Label, bool CanRestore) Status(IEnumerable<Profile> profiles)
     {
         var current = store.Read();
@@ -58,9 +69,11 @@ internal sealed class WindowsDefaults(IHomeStore store)
         return (active, label, managed);
     }
 
-    public void Set(string home)
+    public void Set(string home, Profile? expected = null)
     {
         var current = store.Read();
+        if (expected != null && !Matches(current, expected))
+            throw new DefaultChangedException("The Windows default changed.");
         var state = store.Load();
         if (current == new HomeValue(home))
         {
@@ -83,12 +96,13 @@ internal sealed class WindowsDefaults(IHomeStore store)
         if (managed) store.Save(next with { Previous = null });
     }
 
-    public void Restore()
+    public void Restore(Action? beforeWrite = null)
     {
         var state = store.Load();
         var current = store.Read();
         if (state is null || !state.Owns(current))
             throw new InvalidOperationException("The user setting changed. It was left untouched.");
+        beforeWrite?.Invoke();
         Replace(current, state.Original);
         store.Save(null);
     }
@@ -96,24 +110,46 @@ internal sealed class WindowsDefaults(IHomeStore store)
     private void Replace(HomeValue? expected, HomeValue? replacement)
     {
         if (store.Read() != expected)
-            throw new InvalidOperationException("The user setting changed. Check the current default.");
+            throw new DefaultChangedException("The user setting changed. Check the current default.");
         store.Write(replacement);
     }
 
-    public static void Change(Provider provider, Profile? selected)
+    public static void Change(Provider provider, Profile? selected, Action disableAutomation)
     {
         using (Lock())
         {
             var defaults = For(provider);
-            if (selected is null) defaults.Restore();
-            else
+            if (selected != null)
             {
                 if (selected.Provider != provider || !Profile.Load().Contains(selected))
                     throw new InvalidOperationException("This profile is no longer available.");
                 Directory.CreateDirectory(selected.Home);
-                defaults.Set(selected.Home);
+            }
+            bool disabled = false;
+            void Disable()
+            {
+                disableAutomation();
+                disabled = true;
+            }
+            try
+            {
+                if (selected is null) defaults.Restore(Disable);
+                else
+                {
+                    Disable();
+                    defaults.Set(selected.Home);
+                }
+            }
+            catch (Exception error) when (disabled)
+            {
+                throw new InvalidOperationException("Automatic switching is off. " + error.Message, error);
             }
         }
+        Notify();
+    }
+
+    public static void Notify()
+    {
         // HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG. Timeout per recipient.
         _ = SendMessageTimeoutW(0xffff, 0x1a, 0, "Environment", 2, 250, out _);
     }

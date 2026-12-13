@@ -20,18 +20,20 @@ internal sealed class TrayContext : ApplicationContext
     private readonly NotifyIcon tray;
     private readonly Icon icon;
     private readonly ProfileWindow window;
+    private readonly AutoSwitchController automation = new();
     private bool disposed;
 
     public TrayContext()
     {
         using var stream = typeof(TrayContext).Assembly.GetManifestResourceStream("Mobius.Mobius.ico")!;
         icon = new Icon(stream, SystemInformation.SmallIconSize);
-        window = new ProfileWindow { Icon = icon };
+        window = new ProfileWindow(automation) { Icon = icon };
         // Application.Run would automatically show an assigned MainForm.
         window.FormClosed += (_, _) => ExitThread();
         // Receive session shutdown messages even before the first tray click.
         _ = window.Handle;
         menu.Items.Add("&Open Mobius", null, (_, _) => Open());
+        menu.Items.Add("&Automatic switching…", null, (_, _) => window.ShowAutomation());
         foreach (var provider in Enum.GetValues<Provider>())
         {
             var choices = new ToolStripMenuItem();
@@ -54,6 +56,7 @@ internal sealed class TrayContext : ApplicationContext
             var profiles = Profile.Load().Where(p => p.Provider == provider).ToList();
             var status = WindowsDefaults.For(provider).Status(profiles);
             choices.Text = $"{provider} Windows default · {status.Label.Replace("&", "&&")}";
+            choices.DropDownItems.Add("Manual changes disable automatic switching").Enabled = false;
             choices.DropDownItems.Add("Fresh terminals · includes settings and history").Enabled = false;
             foreach (var profile in profiles)
                 choices.DropDownItems.Add(new ToolStripMenuItem(profile.Name.Replace("&", "&&"), null,
@@ -78,12 +81,19 @@ internal sealed class TrayContext : ApplicationContext
         window.Activate();
     }
 
+    protected override void ExitThreadCore()
+    {
+        automation.Dispose();
+        base.ExitThreadCore();
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposed) return;
         if (disposing)
         {
             disposed = true;
+            automation.Dispose();
             tray.Visible = false;
             tray.Dispose();
             menu.Dispose();

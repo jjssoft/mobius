@@ -13,8 +13,22 @@ internal sealed class ProfileWindow : Form
     private readonly Dictionary<Provider, (Label Status, Button Restore)> defaults = [];
     private List<Profile> profiles = [];
 
-    public ProfileWindow()
+    private readonly AutoSwitchController automation;
+    private AutoSwitchWindow? settings;
+
+    public void ShowAutomation()
     {
+        if (settings == null || settings.IsDisposed)
+            settings = new AutoSwitchWindow(automation, list.SelectedItem is Profile p ? p.Provider : Provider.Claude) { Icon = Icon };
+        settings.Show();
+        settings.WindowState = FormWindowState.Normal;
+        settings.Activate();
+    }
+
+    public ProfileWindow(AutoSwitchController automation)
+    {
+        this.automation = automation;
+        automation.Updated += () => { if (Visible) RefreshDefaults(); };
         Text = "Mobius";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -25,7 +39,7 @@ internal sealed class ProfileWindow : Form
 
         var layout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 8, Padding = new Padding(14)
+            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 9, Padding = new Padding(14)
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         foreach (int row in Enumerable.Range(0, layout.RowCount))
@@ -43,6 +57,9 @@ internal sealed class ProfileWindow : Form
             restore.Click += (_, _) => ChangeDefault(kind, null);
             layout.Controls.Add(Row(restore, status));
         }
+        var automatic = new Button { AutoSize = true, Text = "Automatic switching…" };
+        automatic.Click += (_, _) => ShowAutomation();
+        layout.Controls.Add(Row(automatic, new Label { AutoSize = true, Text = "Manual defaults and restores disable that provider’s rule." }));
         layout.Controls.Add(new Label { Text = "Terminals open in your home folder. Closing this window keeps Mobius in the tray.", AutoSize = true });
         Controls.Add(layout);
 
@@ -117,9 +134,9 @@ internal sealed class ProfileWindow : Form
 
     public void ChangeDefault(Provider kind, Profile? selected)
     {
-        try { WindowsDefaults.Change(kind, selected); }
+        try { WindowsDefaults.Change(kind, selected, AutoSwitchController.Rules(kind).Disable); }
         catch (Exception error) { Report("Check the Windows default before retrying.", error); }
-        if (Visible) RefreshDefaults();
+        automation.Changed(kind);
     }
 
     private void Display(List<Profile> items, int index)
