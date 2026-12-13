@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../../Windows/ClaudeUsage.cs" />
     <Compile Include="../../Windows/CodexUsage.cs" />
+    <Compile Include="../../Windows/CodexPolls.cs" />
     <Compile Include="../../Windows/Profile.cs;../../Windows/WindowsDefaults.cs;../../Windows/AutoRules.cs;../../Windows/AutoSwitchPolicy.cs;../../Windows/UsageReading.cs" />
   </ItemGroup>
 </Project>

@@ -4,25 +4,62 @@ namespace Mobius;
 // run on workers, without the profiles lock or a dependency on the UI thread.
 internal sealed class AutoSwitchController : IDisposable
 {
-    private readonly System.Windows.Forms.Timer timer = new() { Interval = 15000 };
+    private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
     private readonly Dictionary<Provider, CancellationTokenSource> running = [];
     private readonly Dictionary<Provider, Task> workers = [];
     private readonly Dictionary<Provider, DateTimeOffset> due = [];
-    private readonly Dictionary<Guid, DateTimeOffset> retry = [];
+    private readonly CodexPolls codex = new();
+    private readonly HashSet<Task> probes = [];
     private readonly Dictionary<Provider, string> status = [];
-    private IReadOnlyDictionary<Guid, UsageReading> codexSamples = new Dictionary<Guid, UsageReading>();
-    public UsageReading? Usage(Profile profile) => profile.Provider == Provider.Claude
-        ? ClaudeUsage.Read(profile) : codexSamples.GetValueOrDefault(profile.Id);
+    public (UsageReading? Reading, string? Status) Usage(Profile profile) => profile.Provider == Provider.Claude
+        ? (ClaudeUsage.Read(profile), null) : codex.View(profile);
     private bool stopped;
     public event Action? Updated;
+
+    public void ForgetUsage(Profile profile) => codex.Forget(profile);
 
     public AutoSwitchController()
     {
         timer.Tick += (_, _) =>
         {
+            timer.Interval = 15000;
+            try { RefreshUsage(Profile.Load()); }
+            catch { codex.Cancel(); }
             foreach (var provider in Enum.GetValues<Provider>()) Check(provider);
         };
         timer.Start();
+    }
+
+    public void RefreshUsage(List<Profile> profiles, bool manual = false)
+    {
+        if (stopped) return;
+        AutoRule? rule = null;
+        try { rule = Rules(Provider.Codex).Load(); }
+        catch { } // An unreadable rule must not prevent display-only probes.
+        codex.Schedule(profiles, rule, DateTimeOffset.UtcNow, manual);
+        Pump();
+    }
+
+    private void Pump()
+    {
+        while (!stopped && codex.Take() is { } ticket) ReadCodex(ticket);
+    }
+
+    private async void ReadCodex(CodexPolls.Ticket ticket)
+    {
+        var token = ticket.Source!.Token;
+        var probe = Task.Run(() => CodexUsage.ReadAsync(ticket.Profile, token), token);
+        probes.Add(probe);
+        // Even a missing home can complete synchronously during a render.
+        await Task.Yield();
+        CodexResult result = new(null);
+        try { result = await probe; }
+        catch (Exception) { } // Isolate failures to this profile.
+        probes.Remove(probe);
+        codex.Finish(ticket, result, DateTimeOffset.UtcNow);
+        if (stopped) return;
+        Pump();
+        Updated?.Invoke();
     }
 
     public static AutoRules Rules(Provider provider) => new(Profile.Root, provider);
@@ -72,15 +109,21 @@ internal sealed class AutoSwitchController : IDisposable
             if (finalized) WindowsDefaults.Notify();
             var token = source.Token;
             token.ThrowIfCancellationRequested();
-            status[provider] = "On · checking usage…";
-            Updated?.Invoke();
-            var probe = Task.Run(() => Probe(candidates, token), token);
-            workers[provider] = probe;
-            var samples = await probe;
+            Dictionary<Guid, UsageReading> samples;
+            if (provider == Provider.Codex)
+                samples = codex.Samples(candidates, rule.Revision, DateTimeOffset.UtcNow);
+            else
+            {
+                status[provider] = "On · checking usage…";
+                Updated?.Invoke();
+                var probe = Task.Run(() => ReadClaude(candidates, token), token);
+                workers[provider] = probe;
+                samples = await probe;
+                token.ThrowIfCancellationRequested();
+                due[provider] = DateTimeOffset.UtcNow.AddSeconds(30);
+            }
             token.ThrowIfCancellationRequested();
-            if (provider == Provider.Codex) codexSamples = samples;
             var now = DateTimeOffset.UtcNow;
-            due[provider] = now.AddSeconds(provider == Provider.Codex ? 120 : 30);
             var next = rule.Evaluate(provider, samples, now);
             using (WindowsDefaults.Lock())
             {
@@ -118,24 +161,13 @@ internal sealed class AutoSwitchController : IDisposable
         }
     }
 
-    private async Task<Dictionary<Guid, UsageReading>> Probe(Profile[] profiles, CancellationToken token)
+    private static Dictionary<Guid, UsageReading> ReadClaude(Profile[] profiles, CancellationToken token)
     {
         Dictionary<Guid, UsageReading> result = [];
         foreach (var profile in profiles)
         {
             token.ThrowIfCancellationRequested();
-            if (profile.Provider == Provider.Claude)
-            {
-                if (ClaudeUsage.Read(profile) is { } sample) result.Add(profile.Id, sample);
-                continue;
-            }
-            if (retry.GetValueOrDefault(profile.Id) > DateTimeOffset.UtcNow) continue;
-            if (await CodexUsage.ReadAsync(profile, token).ConfigureAwait(false) is { } reading)
-            {
-                retry.Remove(profile.Id);
-                result.Add(profile.Id, reading);
-            }
-            else retry[profile.Id] = DateTimeOffset.UtcNow.AddMinutes(5);
+            if (ClaudeUsage.Read(profile) is { } sample) result.Add(profile.Id, sample);
         }
         return result;
     }
@@ -146,7 +178,8 @@ internal sealed class AutoSwitchController : IDisposable
         stopped = true;
         timer.Dispose();
         foreach (var source in running.Values) source.Cancel();
-        try { Task.WaitAll(workers.Values.ToArray(), TimeSpan.FromSeconds(3)); }
+        codex.Cancel();
+        try { Task.WaitAll([.. workers.Values, .. probes], TimeSpan.FromSeconds(3)); }
         catch (AggregateException) { } // Cancellation can fault a probe during teardown.
     }
 }

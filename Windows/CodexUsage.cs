@@ -7,17 +7,18 @@ namespace Mobius;
 
 internal static class CodexUsage
 {
-    public static async Task<UsageReading?> ReadAsync(Profile profile, CancellationToken cancellationToken)
+    public static async Task<CodexResult> ReadAsync(Profile profile, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
         try
         {
-            if (profile.Provider != Provider.Codex || !Directory.Exists(profile.Home)) return null;
+            if (profile.Provider != Provider.Codex || !Directory.Exists(profile.Home)) return new(null);
             string directory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             string? executable = Resolve();
-            if (directory.Length == 0 || executable is null) return null;
+            if (executable is null) return new(null, "Codex CLI not found on PATH");
+            if (directory.Length == 0) return new(null);
 
             // Match Profile.Launch's single quoted expansion for npm shims. Keep
             // stdin/stdout as pipes all the way through cmd to the app server.
@@ -41,7 +42,7 @@ internal static class CodexUsage
 
             timeout.Token.ThrowIfCancellationRequested();
             using var server = Process.Start(start);
-            if (server is null) return null;
+            if (server is null) return new(null);
             using var input = server.StandardInput;
             using var output = server.StandardOutput;
             using var error = server.StandardError;
@@ -62,7 +63,7 @@ internal static class CodexUsage
         {
             // A failed or incomplete probe provides no switching signal.
             cancellationToken.ThrowIfCancellationRequested();
-            return null;
+            return new(null);
         }
     }
 
@@ -83,7 +84,7 @@ internal static class CodexUsage
         return null;
     }
 
-    private static async Task<UsageReading?> ProbeAsync(Process server, CancellationToken token)
+    private static async Task<CodexResult> ProbeAsync(Process server, CancellationToken token)
     {
         await RequestAsync(server, 1, """{"id":1,"method":"initialize","params":{"clientInfo":{"name":"mobius","title":"Mobius","version":"1.0"}}}""", token)
             .ConfigureAwait(false);
@@ -91,12 +92,13 @@ internal static class CodexUsage
             .ConfigureAwait(false);
         var account = await RequestAsync(server, 2, """{"id":2,"method":"account/read","params":{"refreshToken":false}}""", token)
             .ConfigureAwait(false);
-        if (!account.TryGetProperty("account", out var identity) ||
-            !identity.TryGetProperty("type", out var type) || type.GetString() != "chatgpt") return null;
+        if (!account.TryGetProperty("account", out var identity)) return new(null);
+        if (identity.ValueKind == JsonValueKind.Null) return new(null, "Sign in to Codex", SignedOut: true);
+        if (!identity.TryGetProperty("type", out var type) || type.GetString() != "chatgpt") return new(null);
 
         var result = await RequestAsync(server, 3, """{"id":3,"method":"account/rateLimits/read"}""", token)
             .ConfigureAwait(false);
-        return ParseLimits(result);
+        return new(ParseLimits(result));
     }
 
     private static async Task<JsonElement> RequestAsync(Process server, int id, string request, CancellationToken token)

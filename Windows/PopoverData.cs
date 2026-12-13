@@ -22,17 +22,18 @@ internal sealed record AccountCard(Profile Profile, bool Active, bool Primary, s
 {
     public int Height => Rows.Length == 0 ? 84 : 62 + 18 * Rows.Length;
     public string Hint => Profile.Provider == Provider.Claude
-        ? "Check the recorder and run Claude Code."
-        : "Codex usage requires automatic switching.";
+        ? "Automatic switching → Install recorder. Run Claude."
+        : Detail == "Checking usage…" ? "Reading this profile’s limits."
+        : "Check CLI and sign-in, then choose Refresh Usage.";
 
-    public static AccountCard Create(Profile profile, bool active, bool primary, UsageReading? sample)
+    public static AccountCard Create(Profile profile, bool active, bool primary, UsageReading? sample, string? status = null)
     {
         var now = DateTimeOffset.UtcNow;
-        if (sample == null) return new(profile, active, primary, "Usage unavailable", []);
-        if (sample.ObservedAt > now || now - sample.ObservedAt > TimeSpan.FromMinutes(5) ||
-            sample.Windows.Any(w => w.ResetsAt <= now))
-            return new(profile, active, primary, "Usage out of date", []);
-        return new(profile, active, primary, $"Usage at {sample.ObservedAt.LocalDateTime:t}",
+        if (sample == null) return new(profile, active, primary, status ?? "Usage unavailable", []);
+        if (!CodexPolls.Fresh(sample, now))
+            return new(profile, active, primary, status == "Checking usage…" ? status : "Usage out of date", []);
+        string detail = $"Usage at {sample.ObservedAt.LocalDateTime:t}";
+        return new(profile, active, primary, status == null ? detail : $"{detail} · {status}",
             sample.Windows.Select(w => Gauge.From(w, now)).ToArray());
     }
 }
@@ -52,7 +53,11 @@ internal sealed record AccountGroup(Provider Kind, AutoRule? Rule, string Status
         try { rule = AutoSwitchController.Rules(kind).Load(); }
         catch { rule = null; }
         var cards = pool.OrderBy(p => rule?.Priority(p.Id))
-            .Select(p => AccountCard.Create(p, p == status.Active, p.Id == rule?.Primary, automation.Usage(p))).ToArray();
+            .Select(p =>
+            {
+                var usage = automation.Usage(p);
+                return AccountCard.Create(p, p == status.Active, p.Id == rule?.Primary, usage.Reading, usage.Status);
+            }).ToArray();
         return new(kind, rule, status.Label, status.CanRestore, cards);
     }
 }
@@ -76,6 +81,7 @@ internal sealed record PopoverData(List<Profile> Profiles, AccountGroup[] Groups
     public static PopoverData Load(AutoSwitchController automation)
     {
         var profiles = Profile.Load();
+        automation.RefreshUsage(profiles);
         return new(profiles, Enum.GetValues<Provider>().Select(p => AccountGroup.Load(p, profiles, automation)).ToArray());
     }
 }

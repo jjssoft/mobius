@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using static Mobius.PopoverStyle;
 
@@ -21,6 +22,9 @@ internal sealed class ProfileWindow : Form
     private bool busy;
     private long dismissed;
     private Point dismissalPoint;
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Action? OpenUpdates { get; init; }
 
     public ProfileWindow(AutoSwitchController automation, Action exit, Func<PopoverData>? load = null)
     {
@@ -335,6 +339,18 @@ internal sealed class ProfileWindow : Form
     {
         ClearMenu();
         menu.Items.Add("&Automatic switching…", null, (_, _) => ShowAutomation());
+        menu.Items.Add("&Refresh Usage", null, (_, _) => BeginInvoke(() =>
+        {
+            try { automation.RefreshUsage(Profile.Load(), manual: true); }
+            catch (Exception error) { Report("Cannot refresh usage.", error); return; }
+            RefreshVisible();
+        }));
+        if (OpenUpdates is { } openUpdates)
+            menu.Items.Add("Check for &Updates", null, (_, _) =>
+            {
+                Hide();
+                openUpdates();
+            });
         foreach (var group in data.Groups)
         {
             menu.Items.Add(new ToolStripSeparator());
@@ -452,7 +468,12 @@ internal sealed class ProfileWindow : Form
 
     private void Run(Profile profile, bool signIn)
     {
-        try { profile.Launch(signIn); Hide(); }
+        try
+        {
+            profile.Launch(signIn);
+            if (signIn && profile.Provider == Provider.Codex) automation.ForgetUsage(profile);
+            Hide();
+        }
         catch (Exception error) { Report("Cannot start the terminal.", error); }
     }
 

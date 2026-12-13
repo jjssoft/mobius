@@ -6,6 +6,117 @@ static void Check(bool condition, string name)
     Console.WriteLine($"PASS {name}");
 }
 
+static void CheckCodexPolls()
+{
+    var now = DateTimeOffset.UnixEpoch;
+    var polls = new CodexPolls();
+    var profiles = Enumerable.Range(0, 6).Select(i => new Profile(Guid.NewGuid(), $"P{i}", Provider.Codex)).ToArray();
+    var a = profiles[5];
+    var b = profiles[4];
+    var full = new UsageReading(now, [new(100, now.AddHours(1))]);
+    var free = new UsageReading(now, [new(10, null)]);
+    polls.Schedule([a, b, a with { Provider = Provider.Claude }], null, now);
+    var first = polls.Take()!;
+    var second = polls.Take()!;
+    polls.Schedule([a, b], null, now, manual: true);
+    Check(polls.Take() == null && first.Profile == a && second.Profile == b,
+        "off: only managed Codex profiles, no overlapping manual probes");
+    polls.Finish(second, new(free), now);
+    polls.Finish(first, new(full), now);
+    polls.Schedule([a, b], null, now.AddMinutes(1));
+    Check(polls.Take() == null && polls.View(a).Reading == full && polls.View(b).Reading == free,
+        "off: per-ID cache survives reversed completion and reopen");
+
+    var rule = new AutoRule(Guid.NewGuid(), a.Id, [b.Id], a.Id);
+    Profile[] candidates = [a, b];
+    Dictionary<Guid, UsageReading> Samples() => polls.Samples(candidates, rule.Revision, now);
+    Check(Samples().Count == 0, "display-only readings cannot drive a new rule");
+    now = now.AddMinutes(2);
+    polls.Schedule(profiles, rule, now);
+    first = polls.Take()!;
+    second = polls.Take()!;
+    var slow = polls.Take()!;
+    var other = polls.Take()!;
+    Check(first.Profile == a && second.Profile == b && polls.Take() == null, "bounded probes prioritize rule");
+    polls.Finish(first, new(full), now);
+    polls.Finish(second, new(free), now);
+    Check(rule.Evaluate(Provider.Codex, Samples(), now).Active == b.Id,
+        "slow display probes do not block fallback");
+    Check(polls.Take()!.Profile == profiles[2] && polls.Take()!.Profile == profiles[3],
+        "remaining profiles advance as slots free up");
+    polls.Schedule(candidates, rule, now);
+    Check(slow.Source!.IsCancellationRequested && other.Source!.IsCancellationRequested, "removed probes cancelled");
+    polls.Finish(slow, new(free), now);
+    Check(polls.View(slow.Profile).Reading == null, "discard late result after removal");
+    polls.Finish(other, new(free), now);
+    now = now.AddSeconds(30);
+    polls.Schedule(candidates, rule, now, manual: true);
+    polls.Finish(polls.Take()!, new(full), now);
+    polls.Finish(polls.Take()!, new(null), now);
+    Check(polls.View(b).Reading == free && rule.Evaluate(Provider.Codex, Samples(), now).Active == a.Id,
+        "failed refresh keeps display but disqualifies cached fallback");
+    now = now.AddMinutes(3);
+    polls.Schedule(candidates, rule, now);
+    first = polls.Take()!;
+    Check(first.Profile == a && polls.Take() == null && !CodexPolls.Fresh(free, now),
+        "independent failure backoff and stale display expiry");
+    polls.Forget(a);
+    polls.Schedule(candidates, rule, now);
+    Check(first.Source!.IsCancellationRequested && polls.Take() == null, "sign-in cancels without overlapping probes");
+    polls.Finish(first, new(full), now);
+    Check(polls.View(a).Reading == null && polls.Take()!.Profile == a, "sign-in discards old reading and retries");
+    polls.Cancel();
+}
+
+static void CheckCodexRuleChanges()
+{
+    var now = DateTimeOffset.UnixEpoch;
+    var polls = new CodexPolls();
+    var a = new Profile(Guid.NewGuid(), "Primary", Provider.Codex);
+    var b = new Profile(Guid.NewGuid(), "Preferred", Provider.Codex);
+    var c = new Profile(Guid.NewGuid(), "Other", Provider.Codex);
+    Profile[] candidates = [a, b, c];
+    var old = new AutoRule(Guid.NewGuid(), a.Id, [b.Id, c.Id], a.Id);
+    var rule = old with { Revision = Guid.NewGuid() };
+    var free = new UsageReading(now, [new(10, null)]);
+    var reset = now.AddHours(1);
+    var mixed = new UsageReading(now, [new(100, now), new(100, reset)]);
+    AutoRule Evaluate() => rule.Evaluate(Provider.Codex, polls.Samples(candidates, rule.Revision, now), now);
+
+    polls.Schedule(candidates, old, now);
+    var primary = polls.Take()!;
+    var preferred = polls.Take()!;
+    now = now.AddSeconds(20);
+    polls.Finish(primary, new(free), now);
+    polls.Schedule(candidates, rule, now);
+    primary = polls.Take()!;
+    var other = polls.Take()!;
+    Check(primary.Profile == a && other.Profile == c && primary.Revision == rule.Revision &&
+        other.Revision == rule.Revision && preferred.Source!.IsCancellationRequested && polls.Take() == null,
+        "new revision replaces recent, running and queued probes without overlapping IDs");
+    polls.Finish(primary, new(mixed), now);
+    polls.Finish(other, new(free), now);
+    Check(Evaluate().Active == a.Id, "new revision gives preferred fallback a fresh probe window");
+    polls.Finish(preferred, new(mixed), now);
+    polls.Schedule(candidates, rule, now);
+    var replacement = polls.Take()!;
+    Check(replacement.Profile == b && replacement.Revision == rule.Revision && polls.Take() == null &&
+        polls.View(b).Reading == null, "late old result discarded and replacement scheduled once");
+    polls.Finish(replacement, new(free), now);
+    var next = Evaluate();
+    Check(next.Active == b.Id && next.PrimaryReset == reset && !CodexPolls.Fresh(polls.View(a).Reading!, now),
+        "expired window hides gauges but current exhaustion selects preferred fallback");
+
+    now = now.AddSeconds(20);
+    polls.Schedule(candidates, rule, now, manual: true);
+    polls.Finish(polls.Take()!, new(mixed), now);
+    polls.Finish(polls.Take()!, new(new UsageReading(now, [new(10, now), new(10, reset)])), now);
+    polls.Finish(polls.Take()!, new(free), now);
+    Check(Evaluate().Active == c.Id, "expired window prevents proving fallback capacity");
+}
+
+CheckCodexPolls();
+CheckCodexRuleChanges();
 var root = Directory.CreateTempSubdirectory("MobiusRules");
 try
 {
