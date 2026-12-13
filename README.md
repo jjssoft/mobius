@@ -2,6 +2,29 @@
 
 **한국어** | [English](README.en.md)
 
+## Windows · CLI 프로필
+
+Windows에서 .NET 10 SDK를 설치한 뒤 저장소 루트에서 다음 명령으로 x64 실행 파일를 만듭니다.
+
+```powershell
+dotnet publish Windows/Mobius.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded -o dist/windows-x64-portable
+```
+
+`dist\windows-x64-portable\Mobius.exe`를 실행하세요. 별도의 .NET 런타임은 필요 없습니다. Windows 세션마다 한 번만 실행되며 처음에는 알림 영역에 아이콘만 표시됩니다. 보이지 않으면 숨겨진 아이콘을 확인하세요. 로그인 시 자동 실행은 등록하지 않습니다. 아이콘을 왼쪽 클릭하면 창이 열리거나 앞으로 나오고, 창을 닫으면 트레이에 남습니다. 오른쪽 클릭 메뉴에서 **Open Mobius**로 열거나 **Exit**로 종료할 수 있습니다.
+
+사용할 CLI(네이티브 `.exe` 또는 npm `.cmd`)를 PATH에 등록하고 PATH가 바뀌면 Mobius를 다시 실행하세요. 제공자를 고르고 표시 이름을 입력한 뒤 **Add**를 누릅니다. 프로필을 선택하고 **Sign in**으로 로그인을 마친 뒤 **Launch CLI**를 누르세요. 두 작업 모두 사용자 홈 폴더에서 새 터미널을 엽니다.
+
+| 제공자 | 로그인 | CLI 실행 | 프로필 환경 변수 |
+| --- | --- | --- | --- |
+| Claude | `claude auth login` | `claude` | `CLAUDE_CONFIG_DIR` |
+| Codex | `codex login` | `codex` | `CODEX_HOME` |
+
+이름, 제공자, ID는 `%LOCALAPPDATA%\Mobius\profiles.json`에 저장됩니다. 프로필마다 `%LOCALAPPDATA%\Mobius\profiles\<GUID>`에서 CLI 설정과 로그인을 따로 관리합니다. 환경 변수는 새 터미널과 그 하위 프로세스에만 적용되므로 기존 터미널과 기본 로그인은 그대로 유지됩니다. 인증 정보는 제공자가 직접 관리합니다. 상속된 API 키나 공유 자격 증명 저장소가 계정 선택에 영향을 줄 수 있습니다. **Remove**로 목록에서 삭제해도 복구할 수 있도록 제공자 파일은 남겨 둡니다.
+
+Windows에서는 사용량 조회, 자동 전환, Desktop 연동 등 macOS 전용 기능을 지원하지 않습니다. 아래 내용은 macOS 기준입니다.
+
+## macOS
+
 **Claude·Codex 계정, 이제 갈아탈 필요 없이 이어 쓰세요.**
 
 Claude나 Codex를 여러 구독 계정으로 쓰고 계신가요? 한도가 다 차면 로그아웃하고, 다른 계정으로

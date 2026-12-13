@@ -1,0 +1,65 @@
+namespace Mobius;
+
+internal static class Program
+{
+    [STAThread]
+    private static void Main()
+    {
+        using var instance = new Mutex(false, @"Local\Jjssoft.Mobius.Windows", out bool first);
+        if (!first) return;
+
+        ApplicationConfiguration.Initialize();
+        using var context = new TrayContext();
+        Application.Run(context);
+    }
+}
+
+internal sealed class TrayContext : ApplicationContext
+{
+    private readonly ContextMenuStrip menu = new();
+    private readonly NotifyIcon tray;
+    private readonly Icon icon;
+    private readonly ProfileWindow window;
+    private bool disposed;
+
+    public TrayContext()
+    {
+        using var stream = typeof(TrayContext).Assembly.GetManifestResourceStream("Mobius.Mobius.ico")!;
+        icon = new Icon(stream, SystemInformation.SmallIconSize);
+        window = new ProfileWindow { Icon = icon };
+        // Application.Run would automatically show an assigned MainForm.
+        window.FormClosed += (_, _) => ExitThread();
+        // Receive session shutdown messages even before the first tray click.
+        _ = window.Handle;
+        menu.Items.Add("&Open Mobius", null, (_, _) => Open());
+        menu.Items.Add("E&xit", null, (_, _) => ExitThread());
+        tray = new NotifyIcon { Icon = icon, Text = "Mobius", ContextMenuStrip = menu, Visible = true };
+        tray.MouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left) Open();
+        };
+    }
+
+    private void Open()
+    {
+        window.Show();
+        if (window.WindowState == FormWindowState.Minimized)
+            window.WindowState = FormWindowState.Normal;
+        window.Activate();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposed) return;
+        if (disposing)
+        {
+            disposed = true;
+            tray.Visible = false;
+            tray.Dispose();
+            menu.Dispose();
+            window.Dispose();
+            icon.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}

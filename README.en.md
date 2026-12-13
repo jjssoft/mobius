@@ -2,6 +2,29 @@
 
 [한국어](README.md) | **English**
 
+## Windows · CLI profiles
+
+From the repository root on Windows with the .NET 10 SDK, publish a standalone x64 executable.
+
+```powershell
+dotnet publish Windows/Mobius.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded -o dist/windows-x64-portable
+```
+
+Run `dist\windows-x64-portable\Mobius.exe`. No separate .NET runtime is required. Mobius runs once per Windows session and starts in the notification area, possibly under hidden icons. It does not register for startup at login. Left-click the icon to open or focus the window. Closing it returns to the tray. Right-click for **Open Mobius** or **Exit**.
+
+Install the provider CLI on PATH (native `.exe` or npm `.cmd`) and restart Mobius after PATH changes. Choose a provider, enter a display name and click **Add**. Select a profile, click **Sign in**, complete the provider flow, then use **Launch CLI**. Each action opens a terminal in your home folder.
+
+| Provider | Sign in | Launch CLI | Profile variable |
+| --- | --- | --- | --- |
+| Claude | `claude auth login` | `claude` | `CLAUDE_CONFIG_DIR` |
+| Codex | `codex login` | `codex` | `CODEX_HOME` |
+
+Mobius stores names, providers and IDs in `%LOCALAPPDATA%\Mobius\profiles.json`. Each new terminal uses `%LOCALAPPDATA%\Mobius\profiles\<GUID>` for independent CLI settings and login. Only that terminal and its children inherit the override. Existing terminals and the default login stay unchanged. Providers handle credentials directly. Inherited API keys or shared credential stores may affect account selection. **Remove** forgets the entry and retains provider files for recovery.
+
+Usage tracking, automatic switching, Desktop integration and other macOS features are unavailable on Windows. The rest of this guide covers macOS.
+
+## macOS
+
 **Stop juggling Claude and Codex accounts. Let them flow.**
 
 Using Claude or Codex with multiple subscription accounts? Hit the limit, log out,
