@@ -167,6 +167,7 @@ internal sealed class ProfileWindow : Form
         Region = new Region(path);
         style = PopoverStyle.Current();
         BackColor = style.Surface;
+        body.BackColor = style.Surface;
         ForeColor = style.Ink;
         int w = (int)Math.Round(Width * 96d / DeviceDpi);
         if (groups.Length == 1) AddSwitch(groups[0], this, w - 234, 6, 220);
@@ -229,6 +230,7 @@ internal sealed class ProfileWindow : Form
         var button = new PopoverButton
         {
             Name = key, AccessibleName = title, Draw = draw, TabIndex = parent.Controls.Count,
+            BackColor = style.Surface,
             Bounds = new Rectangle(Px(x), Px(y), Px(x + width) - Px(x), Px(y + height) - Px(y))
         };
         button.Click += (_, _) => click();

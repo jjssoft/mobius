@@ -32,6 +32,18 @@ internal sealed class PopoverStyle(bool dark, bool contrast)
         return new(dark, SystemInformation.HighContrast);
     }
 
+    public static GraphicsState BeginButtonPaint(Graphics g, ButtonBase button, float scale)
+    {
+        // ButtonBase is opaque. Cover the clipped client pixels, including rounded
+        // corners, before switching to logical coordinates for the foreground.
+        using var brush = new SolidBrush(button.BackColor);
+        g.FillRectangle(brush, button.ClientRectangle);
+        var state = g.Save();
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.ScaleTransform(scale, scale);
+        return state;
+    }
+
     public static GraphicsPath Round(float x, float y, float width, float height, float radius)
     {
         var path = new GraphicsPath();
@@ -224,17 +236,30 @@ internal sealed class PopoverButton : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         float scale = DeviceDpi / 96f;
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        e.Graphics.ScaleTransform(scale, scale);
-        Draw(e.Graphics, Width / scale, Height / scale, hover);
-        e.Graphics.ResetTransform();
+        var state = PopoverStyle.BeginButtonPaint(e.Graphics, this, scale);
+        try { Draw(e.Graphics, Width / scale, Height / scale, hover); }
+        finally { e.Graphics.Restore(state); }
         if (Focused && ShowFocusCues)
             ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -4, -4), ForeColor, BackColor);
     }
 }
 
-internal sealed class ProviderSwitch(Provider kind, PopoverStyle style, bool section) : CheckBox
+internal sealed class ProviderSwitch : CheckBox
 {
+    private readonly Provider kind;
+    private readonly PopoverStyle style;
+    private readonly bool section;
+
+    public ProviderSwitch(Provider kind, PopoverStyle style, bool section)
+    {
+        this.kind = kind;
+        this.style = style;
+        this.section = section;
+        FlatStyle = FlatStyle.Flat;
+        DoubleBuffered = true;
+        BackColor = style.Surface;
+    }
+
     protected override bool ProcessDialogKey(Keys keyData)
     {
         if (keyData != Keys.Enter) return base.ProcessDialogKey(keyData);
@@ -245,10 +270,9 @@ internal sealed class ProviderSwitch(Provider kind, PopoverStyle style, bool sec
     protected override void OnPaint(PaintEventArgs e)
     {
         float scale = DeviceDpi / 96f;
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        e.Graphics.ScaleTransform(scale, scale);
-        style.Section(e.Graphics, Width / scale, kind, Checked, section);
-        e.Graphics.ResetTransform();
+        var state = PopoverStyle.BeginButtonPaint(e.Graphics, this, scale);
+        try { style.Section(e.Graphics, Width / scale, kind, Checked, section); }
+        finally { e.Graphics.Restore(state); }
         if (Focused && ShowFocusCues)
             ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -2, -2), ForeColor, BackColor);
     }
