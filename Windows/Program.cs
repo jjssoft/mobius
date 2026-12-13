@@ -37,7 +37,7 @@ internal sealed class TrayContext : ApplicationContext
     {
         using var stream = typeof(TrayContext).Assembly.GetManifestResourceStream("Mobius.Mobius.ico")!;
         icon = new Icon(stream, SystemInformation.SmallIconSize);
-        window = new ProfileWindow(automation, ExitThread) { Icon = icon, OpenUpdates = ShowUpdates };
+        window = new ProfileWindow(automation, RequestExit) { Icon = icon, OpenUpdates = ShowUpdates };
         // Application.Run would automatically show an assigned MainForm.
         window.FormClosed += (_, _) => ExitThread();
         // Receive session shutdown messages even before the first tray click.
@@ -53,7 +53,7 @@ internal sealed class TrayContext : ApplicationContext
             menu.Items.Add(choices);
             menu.Opening += (_, _) => Populate(choices, provider);
         }
-        menu.Items.Add("E&xit", null, (_, _) => ExitThread());
+        menu.Items.Add("E&xit", null, (_, _) => RequestExit());
         tray = new NotifyIcon { Icon = icon, Text = "Mobius", ContextMenuStrip = menu, Visible = true };
         updates = new UpdateController(tray, ExitThread);
         tray.MouseClick += (_, e) =>
@@ -63,6 +63,8 @@ internal sealed class TrayContext : ApplicationContext
     }
 
     internal void ShowUpdates() => updates.Show();
+
+    private void RequestExit() => updates.RequestExit();
 
     private void Populate(ToolStripMenuItem choices, Provider provider)
     {

@@ -23,7 +23,7 @@ internal sealed class UpdateController : IDisposable
     private WindowsRelease? available;
     private PortableUpdate? ready;
     private DateTime next;
-    private bool disposed, restarting;
+    private bool disposed, restarting, exitRequested;
 
     internal UpdateController(NotifyIcon tray, Action exit)
     {
@@ -83,13 +83,21 @@ internal sealed class UpdateController : IDisposable
 
     internal void Show()
     {
-        if (disposed || restarting) return;
+        if (disposed || restarting || exitRequested) return;
         if (!dialog.Visible)
         {
             dialog.Show();
             if (busy == null && available == null) Run(false, false);
         }
         dialog.Activate();
+    }
+
+    internal void RequestExit()
+    {
+        if (disposed || restarting || exitRequested) return;
+        exitRequested = true;
+        if (busy != null) busy.Cancel();
+        else exit();
     }
 
     private void Dismiss()
@@ -113,7 +121,7 @@ internal sealed class UpdateController : IDisposable
 
     private async void Run(bool background, bool install)
     {
-        if (busy != null || restarting || disposed) return;
+        if (busy != null || restarting || disposed || exitRequested) return;
         using var operation = busy = new CancellationTokenSource();
         var token = operation.Token;
         PortableUpdate? pending = null;
@@ -190,6 +198,7 @@ internal sealed class UpdateController : IDisposable
         {
             pending?.Dispose();
             busy = null;
+            if (exitRequested && !restarting && !disposed) exit();
         }
     }
 

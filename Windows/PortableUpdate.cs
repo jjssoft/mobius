@@ -246,8 +246,10 @@ internal sealed class PortableUpdate : IDisposable
                 using var restored = Locked(target);
                 using var current = Locked(Self);
                 SameExecutable(current, restored);
+                // Let the user dismiss the error before the restored app starts its cleanup timer.
+                MessageBox.Show($"Update failed. Previous version restored. {launch.Message}\n\nClick OK to restart Mobius.",
+                    "Mobius update", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 using var restarted = Start(target, "--updated", job);
-                throw new IOException("Previous version restored. " + launch.Message);
             }
         }
         catch (Exception error)
