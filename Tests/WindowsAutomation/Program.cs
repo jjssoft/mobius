@@ -16,6 +16,19 @@ try
     Check(ClaudeUsage.ReadCache(cache) == null, "timestamp marker invalidates usage");
     File.WriteAllText(cache, sample + "}");
     Check(ClaudeUsage.ReadCache(cache)?.Windows.Count == 1, "absent second window allowed");
+    File.WriteAllText(cache, stamp + ""","seven_day":{"used_percentage":3}}""");
+    Check(ClaudeUsage.ReadCache(cache)?.Windows is [{ Label: "Weekly" }], "weekly-only Claude label");
+    using var limits = System.Text.Json.JsonDocument.Parse("""
+        {"rateLimits":{"primary":{"usedPercent":10,"windowDurationMins":300},
+                       "secondary":{"usedPercent":60,"windowDurationMins":10080}}}
+        """);
+    Check(CodexUsage.ParseLimits(limits.RootElement)?.Windows is [{ Label: "5h" }, { Label: "Weekly" }],
+        "Codex labels use reported durations");
+    using var unknown = System.Text.Json.JsonDocument.Parse("""
+        {"rateLimits":{"secondary":{"usedPercent":15}}}
+        """);
+    Check(CodexUsage.ParseLimits(unknown.RootElement)?.Windows is [{ Label: "Secondary" }],
+        "Codex missing duration keeps window identity");
     foreach (var bad in new[] { "null", "{}", """{"used_percentage":101}""",
         """{"used_percentage":"5"}""", """{"used_percentage":2,"resets_at":null}""",
         """{"used_percentage":2,"resets_at":253402300800}""" })
@@ -95,6 +108,20 @@ try
         rules = new AutoRules(root.FullName, provider);
         rule = rules.Load()!;
         Check(rule.PrimaryReset == reset && rule.LastSwitch == now, "restart retains reset and cooldown");
+        var extra = new Profile(Guid.NewGuid(), "other", provider);
+        Check(new[] { extra, b, c, a }.OrderBy(p => rule.Priority(p.Id)).SequenceEqual([a, c, b, extra]),
+            "primary, saved fallbacks, then nonparticipants");
+        rules.MoveFallback(rule.Revision, b.Id, c.Id, profiles);
+        var moved = new AutoRules(root.FullName, provider).Load()!;
+        Check(moved.Fallbacks.SequenceEqual([b.Id, c.Id]) && moved.Revision != rule.Revision &&
+            moved == (rule with { Revision = moved.Revision, Fallbacks = moved.Fallbacks }) && defaults.Uses(c),
+            "move persists without changing active fallback, reset or cooldown");
+        try { rules.MoveFallback(rule.Revision, c.Id, b.Id, profiles); throw new Exception(); }
+        catch (InvalidOperationException) { Check(rules.Load()!.Revision == moved.Revision, "reject stale move"); }
+        try { rules.MoveFallback(moved.Revision, a.Id, b.Id, profiles); throw new Exception(); }
+        catch (InvalidOperationException) { Check(rules.Load()!.Revision == moved.Revision, "reject moving primary"); }
+        rules.MoveFallback(moved.Revision, b.Id, c.Id, profiles);
+        rule = rules.Load()!;
         usage[c.Id] = new(now, [new(100, reset)]);
         Check(rule.Evaluate(provider, usage, now.AddMinutes(2)) == rule, "cooldown");
         Check(rules.Commit(rule, rule.Evaluate(provider, usage, now.AddMinutes(3)), profiles, defaults, _ => true)
@@ -122,6 +149,9 @@ try
         rule = rules.Load()!;
         var secondSession = new AutoRules(root.FullName, provider);
         secondSession.Disable();
+        rules.MoveFallback(rules.Load()!.Revision, b.Id, c.Id, profiles);
+        Check(rules.Load() is { Active: null } off && off.Fallbacks.SequenceEqual([b.Id, c.Id]),
+            "reorder keeps disabled rule off");
         Check(!rules.Commit(rule, rule with { Active = b.Id }, profiles, defaults, _ => true) && defaults.Uses(a),
             "disable rejects in-flight probe");
         defaults.Restore();

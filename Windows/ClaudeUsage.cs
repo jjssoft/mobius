@@ -103,7 +103,7 @@ internal static class ClaudeUsage
                         || seconds is < 0 or > 253402300799) return null;
                     reset = DateTimeOffset.FromUnixTimeSeconds(seconds);
                 }
-                windows.Add(new UsageWindow(used, reset));
+                windows.Add(new UsageWindow(used, reset, key == "five_hour" ? "5h" : "Weekly"));
             }
             return windows.Count == 0 ? null : new UsageReading(observed, windows);
         }

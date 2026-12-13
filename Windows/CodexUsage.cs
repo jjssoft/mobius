@@ -122,7 +122,7 @@ internal static class CodexUsage
         throw new EndOfStreamException();
     }
 
-    private static UsageReading? ParseLimits(JsonElement result)
+    internal static UsageReading? ParseLimits(JsonElement result)
     {
         // The legacy snapshot may represent a different metered feature.
         JsonElement limits;
@@ -146,7 +146,17 @@ internal static class CodexUsage
                 if (!seconds.TryGetInt64(out long unix) || unix <= 0) return null;
                 reset = DateTimeOffset.FromUnixTimeSeconds(unix);
             }
-            windows.Add(new UsageWindow(percent, reset));
+            string label = name == "primary" ? "Primary" : "Secondary";
+            if (window.TryGetProperty("windowDurationMins", out var duration) &&
+                duration.ValueKind == JsonValueKind.Number && duration.TryGetInt32(out int minutes) && minutes > 0)
+                label = minutes switch
+                {
+                    10080 => "Weekly",
+                    _ when minutes % 1440 == 0 => $"{minutes / 1440}d",
+                    _ when minutes % 60 == 0 => $"{minutes / 60}h",
+                    _ => $"{minutes}m"
+                };
+            windows.Add(new UsageWindow(percent, reset, label));
         }
         return windows.Count == 0 ? null : new UsageReading(DateTimeOffset.UtcNow, windows);
     }

@@ -5,6 +5,13 @@ namespace Mobius;
 internal sealed record AutoRule(Guid Revision, Guid Primary, Guid[] Fallbacks, Guid? Active,
     DateTimeOffset? LastSwitch = null, DateTimeOffset? PrimaryReset = null, bool DefaultChanged = false)
 {
+    public int Priority(Guid id)
+    {
+        if (id == Primary) return -1;
+        int index = Array.IndexOf(Fallbacks, id);
+        return index < 0 ? int.MaxValue : index;
+    }
+
     public AutoRule Evaluate(Provider provider, IReadOnlyDictionary<Guid, UsageReading> samples, DateTimeOffset now)
     {
         var decision = AutoSwitchPolicy.Decide(provider, now, Primary, Active!.Value,
@@ -80,6 +87,21 @@ internal sealed class AutoRules(string root, Provider provider)
         if (!defaults.Uses(rule.Resolve(provider, profiles)[0]))
             throw new InvalidOperationException("Select the primary in Mobius, click Set as Windows default, then reopen and enable.");
         Save(rule);
+    }
+
+    public void MoveFallback(Guid revision, Guid source, Guid target, IEnumerable<Profile> profiles)
+    {
+        var rule = Load();
+        if (rule == null || rule.Revision != revision)
+            throw new InvalidOperationException("Rule changed. Refresh and try again.");
+        rule.Resolve(provider, profiles);
+        var order = rule.Fallbacks.ToList();
+        int from = order.IndexOf(source), to = order.IndexOf(target);
+        if (from < 0 || to < 0) throw new InvalidOperationException("Only configured fallbacks can move.");
+        if (from == to) return;
+        order.RemoveAt(from);
+        order.Insert(to, source);
+        Save(rule with { Revision = Guid.NewGuid(), Fallbacks = order.ToArray() });
     }
 
     public bool CheckDefault(AutoRule rule, Profile current, WindowsDefaults defaults)

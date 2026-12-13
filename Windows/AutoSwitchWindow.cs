@@ -81,6 +81,13 @@ internal sealed class AutoSwitchWindow : Form
         return panel;
     }
 
+    public void SelectProvider(Provider kind, Profile? chosen)
+    {
+        if (Kind != kind) provider.SelectedItem = kind;
+        else if (chosen != null && !primary.Items.Contains(chosen)) Reload();
+        if (chosen != null && primary.Items.Contains(chosen)) primary.SelectedItem = chosen;
+    }
+
     private void RefreshStatus() => status.Text = controller.Status(Kind);
 
     private void Reload()

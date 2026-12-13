@@ -123,6 +123,7 @@ internal sealed class WindowsDefaults(IHomeStore store)
             {
                 if (selected.Provider != provider || !Profile.Load().Contains(selected))
                     throw new InvalidOperationException("This profile is no longer available.");
+                if (defaults.Uses(selected)) return;
                 Directory.CreateDirectory(selected.Home);
             }
             bool disabled = false;

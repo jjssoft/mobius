@@ -10,6 +10,9 @@ internal sealed class AutoSwitchController : IDisposable
     private readonly Dictionary<Provider, DateTimeOffset> due = [];
     private readonly Dictionary<Guid, DateTimeOffset> retry = [];
     private readonly Dictionary<Provider, string> status = [];
+    private IReadOnlyDictionary<Guid, UsageReading> codexSamples = new Dictionary<Guid, UsageReading>();
+    public UsageReading? Usage(Profile profile) => profile.Provider == Provider.Claude
+        ? ClaudeUsage.Read(profile) : codexSamples.GetValueOrDefault(profile.Id);
     private bool stopped;
     public event Action? Updated;
 
@@ -75,6 +78,7 @@ internal sealed class AutoSwitchController : IDisposable
             workers[provider] = probe;
             var samples = await probe;
             token.ThrowIfCancellationRequested();
+            if (provider == Provider.Codex) codexSamples = samples;
             var now = DateTimeOffset.UtcNow;
             due[provider] = now.AddSeconds(provider == Provider.Codex ? 120 : 30);
             var next = rule.Evaluate(provider, samples, now);

@@ -27,12 +27,14 @@ internal sealed class TrayContext : ApplicationContext
     {
         using var stream = typeof(TrayContext).Assembly.GetManifestResourceStream("Mobius.Mobius.ico")!;
         icon = new Icon(stream, SystemInformation.SmallIconSize);
-        window = new ProfileWindow(automation) { Icon = icon };
+        window = new ProfileWindow(automation, ExitThread) { Icon = icon };
         // Application.Run would automatically show an assigned MainForm.
         window.FormClosed += (_, _) => ExitThread();
         // Receive session shutdown messages even before the first tray click.
         _ = window.Handle;
-        menu.Items.Add("&Open Mobius", null, (_, _) => Open());
+        Point anchor = default;
+        menu.Opening += (_, _) => anchor = Cursor.Position;
+        menu.Items.Add("&Open Mobius", null, (_, _) => window.Open(anchor));
         menu.Items.Add("&Automatic switching…", null, (_, _) => window.ShowAutomation());
         foreach (var provider in Enum.GetValues<Provider>())
         {
@@ -44,7 +46,7 @@ internal sealed class TrayContext : ApplicationContext
         tray = new NotifyIcon { Icon = icon, Text = "Mobius", ContextMenuStrip = menu, Visible = true };
         tray.MouseClick += (_, e) =>
         {
-            if (e.Button == MouseButtons.Left) Open();
+            if (e.Button == MouseButtons.Left) window.Open(Cursor.Position, toggle: true);
         };
     }
 
@@ -60,7 +62,8 @@ internal sealed class TrayContext : ApplicationContext
             choices.DropDownItems.Add("Fresh terminals · includes settings and history").Enabled = false;
             foreach (var profile in profiles)
                 choices.DropDownItems.Add(new ToolStripMenuItem(profile.Name.Replace("&", "&&"), null,
-                    (_, _) => window.ChangeDefault(provider, profile)) { Checked = profile == status.Active });
+                    (_, _) => window.ChangeDefault(provider, profile))
+                    { Checked = profile == status.Active, Enabled = profile != status.Active });
             choices.DropDownItems.Add(new ToolStripSeparator());
             choices.DropDownItems.Add("Restore previous default", null,
                 (_, _) => window.ChangeDefault(provider, null)).Enabled = status.CanRestore;
@@ -71,14 +74,6 @@ internal sealed class TrayContext : ApplicationContext
             choices.Text = $"{provider} Windows default unavailable";
             choices.Enabled = false;
         }
-    }
-
-    private void Open()
-    {
-        window.Show();
-        if (window.WindowState == FormWindowState.Minimized)
-            window.WindowState = FormWindowState.Normal;
-        window.Activate();
     }
 
     protected override void ExitThreadCore()
