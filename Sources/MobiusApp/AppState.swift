@@ -684,9 +684,7 @@ final class AppState: ObservableObject {
     /// 실패하면 릴리즈 페이지를 연다. (실행 중 앱을 프로그램으로 바꿔치는 자동 교체는 위험해서
     /// 하지 않는다 — 안전하게 마운트까지만.)
     func downloadUpdate(_ info: ReleaseInfo) {
-        guard let dmg = URL(string:
-            "https://github.com/chussum/mobius/releases/download/v\(info.version)/Mobius-\(info.version).dmg")
-        else { openReleasePage(info); return }
+        guard let dmg = info.downloadURL else { return }
         updateStatus = .downloading
         Task { @MainActor in
             defer { updateStatus = .available(info) }
@@ -695,7 +693,7 @@ final class AppState: ObservableObject {
                 guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
                 let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
                     ?? FileManager.default.temporaryDirectory
-                let dest = dir.appendingPathComponent("Mobius-\(info.version).dmg")
+                let dest = dir.appendingPathComponent(dmg.lastPathComponent)
                 try? FileManager.default.removeItem(at: dest)
                 try FileManager.default.moveItem(at: tmp, to: dest)
                 NSWorkspace.shared.open(dest)   // DMG 마운트 → 설치 창(드래그)
@@ -734,11 +732,19 @@ final class AppState: ObservableObject {
                 return
             }
             if UpdateChecker.isNewer(info.version, than: currentVersion) {
-                updateStatus = .available(info)
+                let manualOnly = info.downloadURL == nil
+                updateStatus = manualOnly ? .idle : .available(info)
+                let guidance = loc("Mobius v%@ — Intel 호환 파일을 확인할 수 없습니다. x86_64 또는 universal DMG를 확인한 뒤 수동으로 설치하세요.", info.version)
+                if manual && manualOnly {
+                    let alert = NSAlert()
+                    alert.messageText = loc("새 버전이 나왔어요")
+                    alert.informativeText = guidance
+                    alert.runModal()
+                }
                 if !manual, defaults.string(forKey: "lastNotifiedVersion") != info.version {
                     defaults.set(info.version, forKey: "lastNotifiedVersion")
                     notify(title: loc("새 버전이 나왔어요"),
-                           body: loc("Mobius v%@ — 설정에서 업데이트를 확인하세요.", info.version))
+                           body: manualOnly ? guidance : loc("Mobius v%@ — 설정에서 업데이트를 확인하세요.", info.version))
                 }
             } else {
                 updateStatus = .upToDate

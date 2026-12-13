@@ -4,8 +4,34 @@ public struct ReleaseInfo: Equatable, Sendable {
     public var version: String // "0.1.6" (태그의 v 접두어 제거)
     public var url: String     // 릴리스 페이지 html_url
 
-    public init(version: String, url: String) {
+    private let assetNames: [String]
+
+    public init(version: String, url: String, assetNames: [String] = []) {
+        self.assetNames = assetNames
         self.version = version; self.url = url
+    }
+
+    public var downloadURL: URL? {
+        #if arch(x86_64)
+        return downloadURL(forIntel: true)
+        #else
+        return downloadURL(forIntel: false)
+        #endif
+    }
+
+    func downloadURL(forIntel: Bool) -> URL? {
+        let base = "Mobius-\(version)"
+        let name: String
+        if forIntel {
+            // 기본 DMG는 arm64 전용일 수 있다. 현재 버전과 정확히 일치하는 파일만 허용한다.
+            guard version.range(of: #"^[0-9]+(\.[0-9]+)*$"#, options: .regularExpression) != nil,
+                  let match = ["\(base)-x86_64.dmg", "\(base)-universal.dmg"].first(where: assetNames.contains)
+            else { return nil }
+            name = match
+        } else {
+            name = "\(base).dmg"
+        }
+        return URL(string: "https://github.com/chussum/mobius/releases/download/v\(version)/\(name)")
     }
 }
 
@@ -21,7 +47,8 @@ public enum UpdateChecker {
               let html = obj["html_url"] as? String else { return nil }
         let v = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
         guard !v.isEmpty else { return nil }
-        return ReleaseInfo(version: v, url: html)
+        let assets = obj["assets"] as? [[String: Any]] ?? []
+        return ReleaseInfo(version: v, url: html, assetNames: assets.compactMap { $0["name"] as? String })
     }
 
     /// 숫자 세그먼트 비교 — "0.1.10"이 "0.1.5"보다 최신임을 올바르게 판정한다
