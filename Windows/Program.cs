@@ -32,12 +32,42 @@ internal sealed class TrayContext : ApplicationContext
         // Receive session shutdown messages even before the first tray click.
         _ = window.Handle;
         menu.Items.Add("&Open Mobius", null, (_, _) => Open());
+        foreach (var provider in Enum.GetValues<Provider>())
+        {
+            var choices = new ToolStripMenuItem();
+            menu.Items.Add(choices);
+            menu.Opening += (_, _) => Populate(choices, provider);
+        }
         menu.Items.Add("E&xit", null, (_, _) => ExitThread());
         tray = new NotifyIcon { Icon = icon, Text = "Mobius", ContextMenuStrip = menu, Visible = true };
         tray.MouseClick += (_, e) =>
         {
             if (e.Button == MouseButtons.Left) Open();
         };
+    }
+
+    private void Populate(ToolStripMenuItem choices, Provider provider)
+    {
+        while (choices.DropDownItems.Count > 0) choices.DropDownItems[0].Dispose();
+        try
+        {
+            var profiles = Profile.Load().Where(p => p.Provider == provider).ToList();
+            var status = WindowsDefaults.For(provider).Status(profiles);
+            choices.Text = $"{provider} Windows default · {status.Label.Replace("&", "&&")}";
+            choices.DropDownItems.Add("Fresh terminals · includes settings and history").Enabled = false;
+            foreach (var profile in profiles)
+                choices.DropDownItems.Add(new ToolStripMenuItem(profile.Name.Replace("&", "&&"), null,
+                    (_, _) => window.ChangeDefault(provider, profile)) { Checked = profile == status.Active });
+            choices.DropDownItems.Add(new ToolStripSeparator());
+            choices.DropDownItems.Add("Restore previous default", null,
+                (_, _) => window.ChangeDefault(provider, null)).Enabled = status.CanRestore;
+            choices.Enabled = true;
+        }
+        catch (Exception)
+        {
+            choices.Text = $"{provider} Windows default unavailable";
+            choices.Enabled = false;
+        }
     }
 
     private void Open()

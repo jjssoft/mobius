@@ -19,7 +19,11 @@ Install the provider CLI on PATH (native `.exe` or npm `.cmd`) and restart Mobiu
 | Claude | `claude auth login` | `claude` | `CLAUDE_CONFIG_DIR` |
 | Codex | `codex login` | `codex` | `CODEX_HOME` |
 
-Mobius stores names, providers and IDs in `%LOCALAPPDATA%\Mobius\profiles.json`. Each new terminal uses `%LOCALAPPDATA%\Mobius\profiles\<GUID>` for independent CLI settings and login. Only that terminal and its children inherit the override. Existing terminals and the default login stay unchanged. Providers handle credentials directly. Inherited API keys or shared credential stores may affect account selection. **Remove** forgets the entry and retains provider files for recovery.
+Mobius stores names, providers and IDs in `%LOCALAPPDATA%\Mobius\profiles.json`. **Sign in** and **Launch CLI** set the selected provider's variable only for that terminal and its children. Each CLI home at `%LOCALAPPDATA%\Mobius\profiles\<GUID>` also selects the settings and history stored there. The provider handles credentials directly.
+
+To use a signed-in profile outside Mobius, select it and click **Set as Windows default**, or right-click the tray icon and pick it under the provider's Windows default. The checkmark shows the current profile. This sets the variable above for your Windows user across sessions and persists after **Exit**. **Restore previous default** returns that provider to its original user value before the first switch, removing the override if it was absent. Mobius keeps the original path and type under `HKCU\Software\Jjssoft\Mobius\Defaults`. An outside edit blocks restore. Setting another default then saves that edit as the new original. Switch or restore before removing an active profile. **Remove** keeps provider files for recovery.
+
+After either action, open a fresh terminal from a Windows launcher that has refreshed its environment, such as Start. Restart running CLIs, shells, terminal hosts and IDEs. A new tab in an old process can inherit stale values. Shell configuration, explicit overrides, API keys and shared credential stores can still affect account selection.
 
 Usage tracking, automatic switching, Desktop integration and other macOS features are unavailable on Windows. The rest of this guide covers macOS.
 

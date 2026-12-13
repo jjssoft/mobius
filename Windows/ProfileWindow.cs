@@ -9,6 +9,8 @@ internal sealed class ProfileWindow : Form
     private readonly Button login = new() { Text = "&Sign in", AutoSize = true };
     private readonly Button launch = new() { Text = "&Launch CLI", AutoSize = true };
     private readonly Button remove = new() { Text = "&Remove…", AutoSize = true };
+    private readonly Button setDefault = new() { Text = "Set as Windows &default", AutoSize = true };
+    private readonly Dictionary<Provider, (Label Status, Button Restore)> defaults = [];
     private List<Profile> profiles = [];
 
     public ProfileWindow()
@@ -17,21 +19,30 @@ internal sealed class ProfileWindow : Form
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96, 96);
-        ClientSize = new Size(580, 380);
-        MinimumSize = new Size(530, 320);
+        ClientSize = new Size(640, 510);
+        MinimumSize = new Size(640, 470);
         provider.DataSource = Enum.GetValues<Provider>();
 
         var layout = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(14)
+            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 8, Padding = new Padding(14)
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        foreach (int row in Enumerable.Range(0, 5))
+        foreach (int row in Enumerable.Range(0, layout.RowCount))
             layout.RowStyles.Add(row == 2 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(new Label { Text = "Account profiles", AutoSize = true });
         layout.Controls.Add(Row(provider, name, add));
         layout.Controls.Add(list);
-        layout.Controls.Add(Row(login, launch, remove));
+        layout.Controls.Add(Row(login, launch, setDefault, remove));
+        layout.Controls.Add(new Label { AutoSize = true, Text = "Windows defaults for this user apply to fresh terminals from a refreshed launcher.\nEach CLI home also selects its own settings and history. Restart existing terminals." });
+        foreach (var kind in Enum.GetValues<Provider>())
+        {
+            var restore = new Button { Text = $"Restore previous {kind} default", AutoSize = true };
+            var status = new Label { Width = 350, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
+            defaults.Add(kind, (status, restore));
+            restore.Click += (_, _) => ChangeDefault(kind, null);
+            layout.Controls.Add(Row(restore, status));
+        }
         layout.Controls.Add(new Label { Text = "Terminals open in your home folder. Closing this window keeps Mobius in the tray.", AutoSize = true });
         Controls.Add(layout);
 
@@ -44,11 +55,23 @@ internal sealed class ProfileWindow : Form
         list.SelectedIndexChanged += (_, _) => UpdateActions();
         login.Click += (_, _) => Run(true);
         launch.Click += (_, _) => Run(false);
-        Shown += (_, _) =>
+        setDefault.Click += (_, _) =>
         {
-            try { Display(Profile.Load(), 0); }
+            if (list.SelectedItem is Profile selected) ChangeDefault(selected.Provider, selected);
+        };
+        Activated += (_, _) =>
+        {
+            try
+            {
+                var items = Profile.Load();
+                if (!profiles.SequenceEqual(items) || list.DataSource is null)
+                    Display(items, list.SelectedItem is Profile selected ? Math.Max(0, items.IndexOf(selected)) : 0);
+                else RefreshDefaults();
+                layout.Enabled = true;
+            }
             catch (Exception error)
             {
+                if (!layout.Enabled) return;
                 layout.Enabled = false;
                 Report("Cannot load profiles. The saved list was left unchanged.", error);
             }
@@ -72,7 +95,32 @@ internal sealed class ProfileWindow : Form
         base.OnFormClosing(e);
     }
 
-    private void UpdateActions() => login.Enabled = launch.Enabled = remove.Enabled = list.SelectedIndex >= 0;
+    private void UpdateActions() => setDefault.Enabled = login.Enabled = launch.Enabled = remove.Enabled = list.SelectedIndex >= 0;
+
+    private void RefreshDefaults()
+    {
+        foreach (var (kind, controls) in defaults)
+        {
+            try
+            {
+                var status = WindowsDefaults.For(kind).Status(profiles.Where(p => p.Provider == kind));
+                controls.Status.Text = $"{kind} · {status.Label}";
+                controls.Restore.Enabled = status.CanRestore;
+            }
+            catch (Exception)
+            {
+                controls.Status.Text = $"{kind} · Cannot read Windows default";
+                controls.Restore.Enabled = false;
+            }
+        }
+    }
+
+    public void ChangeDefault(Provider kind, Profile? selected)
+    {
+        try { WindowsDefaults.Change(kind, selected); }
+        catch (Exception error) { Report("Check the Windows default before retrying.", error); }
+        if (Visible) RefreshDefaults();
+    }
 
     private void Display(List<Profile> items, int index)
     {
@@ -80,6 +128,7 @@ internal sealed class ProfileWindow : Form
         list.DataSource = items;
         list.SelectedIndex = Math.Min(index, items.Count - 1);
         UpdateActions();
+        RefreshDefaults();
     }
 
     private void AddProfile()
@@ -106,7 +155,7 @@ internal sealed class ProfileWindow : Form
 
     private bool Save(List<Profile> items, int index)
     {
-        try { Profile.Save(items); }
+        try { Profile.Save(profiles, items); }
         catch (Exception error) { Report("Cannot save profiles.", error); return false; }
         Display(items, index);
         return true;

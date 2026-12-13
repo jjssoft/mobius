@@ -9,11 +9,13 @@ internal enum Provider { Claude, Codex }
 
 internal sealed record Profile(Guid Id, string Name, [property: JsonRequired] Provider Provider)
 {
-    private static readonly string Root = Path.Combine(RequiredFolder(
+    internal static readonly string Root = Path.Combine(RequiredFolder(
         Environment.SpecialFolder.LocalApplicationData), "Mobius");
     private static readonly string Index = Path.Combine(Root, "profiles.json");
 
     public override string ToString() => $"{Provider}   ·   {Name}";
+    [JsonIgnore]
+    public string Home => Path.Combine(Root, "profiles", Id.ToString("N"));
 
     public static List<Profile> Load()
     {
@@ -30,8 +32,14 @@ internal sealed record Profile(Guid Id, string Name, [property: JsonRequired] Pr
         return profiles;
     }
 
-    public static void Save(List<Profile> profiles)
+    public static void Save(List<Profile> previous, List<Profile> profiles)
     {
+        using var guard = WindowsDefaults.Lock();
+        if (!Load().SequenceEqual(previous))
+            throw new InvalidOperationException("Profiles changed in another session. Reopen the window.");
+        foreach (var removed in previous.Except(profiles))
+            if (WindowsDefaults.For(removed.Provider).Uses(removed))
+                throw new InvalidOperationException("Switch or restore the Windows default before removing this profile.");
         string temporary = Index + "." + Guid.NewGuid().ToString("N");
         File.WriteAllText(temporary, JsonSerializer.Serialize(profiles));
         File.Move(temporary, Index, overwrite: true);
@@ -43,7 +51,7 @@ internal sealed record Profile(Guid Id, string Name, [property: JsonRequired] Pr
         string command = claude ? "claude" : "codex";
         string home = RequiredFolder(Environment.SpecialFolder.UserProfile);
         string executable = Resolve(command);
-        string directory = Path.Combine(Root, "profiles", Id.ToString("N"));
+        string directory = Home;
         Directory.CreateDirectory(directory);
 
         // cmd supports npm shims. Expand the quoted path once, with AutoRun and
@@ -58,7 +66,7 @@ internal sealed record Profile(Guid Id, string Name, [property: JsonRequired] Pr
         };
         start.Environment["MOBIUS_CLI"] = executable;
         start.Environment["NoDefaultCurrentDirectoryInExePath"] = "1";
-        start.Environment[claude ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"] = directory;
+        start.Environment[WindowsDefaults.Variable(Provider)] = directory;
         using var terminal = Process.Start(start);
     }
 

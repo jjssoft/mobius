@@ -19,7 +19,11 @@ dotnet publish Windows/Mobius.csproj -c Release -r win-x64 --self-contained true
 | Claude | `claude auth login` | `claude` | `CLAUDE_CONFIG_DIR` |
 | Codex | `codex login` | `codex` | `CODEX_HOME` |
 
-이름, 제공자, ID는 `%LOCALAPPDATA%\Mobius\profiles.json`에 저장됩니다. 프로필마다 `%LOCALAPPDATA%\Mobius\profiles\<GUID>`에서 CLI 설정과 로그인을 따로 관리합니다. 환경 변수는 새 터미널과 그 하위 프로세스에만 적용되므로 기존 터미널과 기본 로그인은 그대로 유지됩니다. 인증 정보는 제공자가 직접 관리합니다. 상속된 API 키나 공유 자격 증명 저장소가 계정 선택에 영향을 줄 수 있습니다. **Remove**로 목록에서 삭제해도 복구할 수 있도록 제공자 파일은 남겨 둡니다.
+이름, 제공자, ID는 `%LOCALAPPDATA%\Mobius\profiles.json`에 저장됩니다. **Sign in**과 **Launch CLI**는 새 터미널과 그 하위 프로세스에만 해당 제공자의 환경 변수를 설정합니다. CLI 홈이 바뀌면 `%LOCALAPPDATA%\Mobius\profiles\<GUID>`에 저장된 설정과 기록도 함께 바뀝니다. 인증 정보는 제공자가 직접 관리합니다.
+
+Mobius 밖에서도 사용하려면 로그인한 프로필을 선택하고 **Set as Windows default**를 누르세요. 트레이 아이콘을 오른쪽 클릭해 제공자별 Windows 기본값 메뉴에서 선택할 수도 있습니다. 현재 프로필에는 체크 표시가 붙습니다. 위 환경 변수는 현재 Windows 사용자의 모든 세션에 적용되며 **Exit**로 종료해도 유지됩니다. **Restore previous default**를 누르면 처음 전환하기 전의 사용자 값으로 돌아가며, 원래 값이 없었다면 변수를 삭제합니다. 원래 경로와 값 형식은 `HKCU\Software\Jjssoft\Mobius\Defaults`에 보관합니다. 외부에서 값을 변경하면 복원이 차단되며, 이후 다른 기본값을 지정하면 외부에서 변경한 값이 새 복원 기준이 됩니다. 기본 프로필을 삭제하려면 먼저 다른 프로필로 전환하거나 복원하세요. **Remove**를 눌러도 복구용 제공자 파일은 남습니다.
+
+전환하거나 복원한 뒤에는 환경 변수가 갱신된 Windows 시작 메뉴 등에서 새 터미널을 여세요. 실행 중인 CLI, 셸, 터미널 앱, IDE는 다시 시작해야 합니다. 기존 앱에서 새 탭만 열면 이전 값이 유지될 수 있습니다. 셸 설정이나 별도로 지정한 환경 변수, API 키, 공유 자격 증명 저장소도 계정 선택에 영향을 줄 수 있습니다.
 
 Windows에서는 사용량 조회, 자동 전환, Desktop 연동 등 macOS 전용 기능을 지원하지 않습니다. 아래 내용은 macOS 기준입니다.
 
