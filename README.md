@@ -125,6 +125,20 @@ Applications의 **Mobius를 더블클릭**하면 바로 실행됩니다. 릴리�
 > 터미널용 `mobius` CLI는 앱 **설정 → 설치 현황 → Mobius CLI → 설치** 버튼 또는 `Scripts/install-cli.sh`.
 > 릴리스 서명·공증·배포는 [docs/RELEASING.md](docs/RELEASING.md) 참고.
 
+### Intel Mac에서 로컬 빌드
+
+macOS 14 이상에서 Swift 도구가 설치된 터미널을 열고 저장소 루트에서 실행하세요. macOS 15.8.3과 Swift 6.2.4에서 확인했습니다. SwiftPM은 호스트 아키텍처로 빌드하므로 Intel Mac에서는 앱과 CLI 모두 `x86_64`가 됩니다.
+
+```sh
+uname -m  # x86_64
+MOBIUS_SIGN_IDENTITY=- Scripts/make-app.sh
+open dist/Mobius.app
+```
+
+메뉴 막대의 **∞**를 클릭해 계정 목록을 확인하세요. 설치용 이미지도 필요하면 앱을 종료하고 `MOBIUS_SIGN_IDENTITY=- Scripts/make-dmg.sh`를 실행하세요. 이 명령은 앱을 다시 빌드합니다. `dist/Mobius-<버전>.dmg`를 열고 Mobius를 응용 프로그램 폴더로 드래그한 뒤 설치한 앱을 실행하세요.
+
+`-`는 로컬용 임시 서명(ad hoc)을 지정합니다. Apple 공증을 받지 않아 Gatekeeper가 실행을 차단할 수 있습니다. 직접 빌드한 앱에 한해 위의 최초 실행 안내를 따르세요. 다시 빌드하면 키체인 접근 승인을 다시 요청할 수 있습니다.
+
 ## 시작하기
 
 1. 메뉴바 ∞ 아이콘 → 하단 **계정 추가**

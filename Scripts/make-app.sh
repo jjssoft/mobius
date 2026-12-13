@@ -41,7 +41,7 @@ SIGN_IDENTITY="${MOBIUS_SIGN_IDENTITY:-}"
 IS_DEVID=0
 case "$SIGN_IDENTITY" in "Developer ID Application"*) IS_DEVID=1 ;; esac
 if [ -z "$SIGN_IDENTITY" ]; then
-  DEVID_HASH=$(security find-identity -v -p codesigning | grep "Developer ID Application" | head -1 | awk '{print $2}')
+  DEVID_HASH=$(security find-identity -v -p codesigning | awk '/Developer ID Application/ && !found {print $2; found=1}')
   if [ -n "$DEVID_HASH" ]; then SIGN_IDENTITY="$DEVID_HASH"; IS_DEVID=1; fi
 fi
 if [ -z "$SIGN_IDENTITY" ] && security find-identity -v -p codesigning | grep -q "Mobius Dev Signing"; then
@@ -55,10 +55,13 @@ if [ -n "$SIGN_IDENTITY" ]; then
   if [ "$IS_DEVID" = "1" ]; then
     EXTRA="--options runtime --timestamp"
     echo "🔏 Developer ID 서명 + 하드닝 런타임"
-    codesign --force $EXTRA -s "$SIGN_IDENTITY" "$APP/Contents/MacOS/mobius"
+  elif [ "$SIGN_IDENTITY" = "-" ]; then
+    echo "🔏 ad-hoc 서명"
   else
     echo "🔏 고정 서명: $SIGN_IDENTITY"
   fi
+  # Intel에서는 링커가 CLI에 임시 서명을 남기지 않으므로 번들보다 먼저 서명한다.
+  codesign --force $EXTRA -s "$SIGN_IDENTITY" "$APP/Contents/MacOS/mobius"
   # 서명 실패(중복 인증서로 ambiguous 등)를 조용히 지나치면 linker-signed adhoc으로
   # 남아 전환마다 승인창이 뜬다 — 명시적으로 실패시킨다.
   codesign --force $EXTRA -s "$SIGN_IDENTITY" "$APP" || {
@@ -70,6 +73,7 @@ else
   echo "⚠️  'Mobius Dev Signing' 인증서 없음 → ad-hoc 서명 폴백."
   echo "   ad-hoc은 리빌드마다 정체성이 바뀌어 Keychain '항상 허용'이 리셋된다"
   echo "   (전환 시 승인창 2회 재발). Scripts/setup-signing.sh 를 1회 실행할 것."
+  codesign --force -s - "$APP/Contents/MacOS/mobius"
   codesign --force -s - "$APP"
 fi
 echo "OK: $APP (open $APP 으로 실행)"
