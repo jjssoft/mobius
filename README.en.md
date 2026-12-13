@@ -129,6 +129,20 @@ for extra convenience.
 > Install the `mobius` CLI via app **Settings → Installed Tools → Mobius CLI → Install** or `Scripts/install-cli.sh`.
 > For release signing, notarization & distribution, see [docs/RELEASING.md](docs/RELEASING.md).
 
+### Local build on an Intel Mac
+
+On macOS 14 or later with the Swift toolchain installed, run these commands from the repository root. Tested on macOS 15.8.3 with Swift 6.2.4. SwiftPM targets the host architecture, so both the app and CLI are `x86_64` on Intel.
+
+```sh
+uname -m  # x86_64
+MOBIUS_SIGN_IDENTITY=- Scripts/make-app.sh
+open dist/Mobius.app
+```
+
+Click **∞** in the menu bar to open the account list. To make an installer, quit Mobius and run `MOBIUS_SIGN_IDENTITY=- Scripts/make-dmg.sh`. This rebuilds the app. Open `dist/Mobius-<version>.dmg`, drag Mobius to Applications and launch the installed copy.
+
+`-` selects ad hoc signing for local use. Gatekeeper may block the unnotarized app. Follow the first-launch instructions above only for a build you trust. Rebuilding may prompt for Keychain access again.
+
 ## Getting started
 
 1. Menu bar ∞ icon → **Add Account** at the bottom

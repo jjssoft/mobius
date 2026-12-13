@@ -25,7 +25,10 @@ VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/C
 DMG="dist/Mobius-$VERSION.dmg"
 
 # 공증 가능 여부 = Developer ID Application 인증서 존재 (make-app.sh의 서명 분기와 동일 기준)
-DEVID=$(security find-identity -v -p codesigning | grep "Developer ID Application" | head -1 | awk '{print $2}')
+DEVID=""
+if [ "${MOBIUS_SIGN_IDENTITY:-}" != "-" ]; then
+  DEVID=$(security find-identity -v -p codesigning | awk '/Developer ID Application/ && !found {print $2; found=1}')
+fi
 
 # 공증 헬퍼: $1 경로(zip 또는 dmg)를 제출하고 Accepted가 아니면 로그 안내 후 종료
 notarize() {
@@ -52,7 +55,7 @@ if [ -n "$DEVID" ]; then
   rm -f "$ZIP"
   echo "✅ 앱 공증·staple 완료"
 else
-  echo "⚠️  Developer ID Application 인증서 없음 → 공증 생략(자체서명/ad-hoc 이미지)."
+  echo "⚠️  공증 생략(자체서명/ad-hoc 이미지)."
   echo "   받는 사람은 앱 우클릭 → '열기'로 최초 1회 허용해야 한다."
 fi
 
