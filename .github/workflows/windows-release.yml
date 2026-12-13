@@ -1,0 +1,54 @@
+name: Windows portable release
+on:
+  push:
+    tags: ['windows-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release tag and main ancestry
+        shell: pwsh
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE -ne 0) { throw 'Tag must point to a commit on main' }
+          $version = ([xml](Get-Content -Raw Windows/Mobius.csproj)).Project.PropertyGroup.Version
+          if ($version -cnotmatch '^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$' -or $env:GITHUB_REF_NAME -cne "windows-v$version") {
+            throw 'Tag must match the Windows project version'
+          }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project Tests/WindowsUpdates/Checks.csproj -c Release
+      - run: dotnet publish Windows/Mobius.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded -o portable
+      - shell: pwsh
+        run: |
+          $version = (Get-Item portable/Mobius.exe).VersionInfo.FileVersion
+          if ("windows-v$version" -cne "$env:GITHUB_REF_NAME.0") { throw 'Published file version mismatch' }
+          Rename-Item portable/Mobius.exe Mobius-windows-x64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable
+          path: portable/Mobius-windows-x64.exe
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-portable
+      - name: Publish stable Windows release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" Mobius-windows-x64.exe --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false --title "Mobius for Windows ${GITHUB_REF_NAME#windows-v}" --generate-notes

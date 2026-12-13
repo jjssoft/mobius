@@ -2,6 +2,53 @@
 
 **한국어** | [English](README.en.md)
 
+## Windows · CLI 프로필
+
+Windows에서 .NET 10 SDK를 설치한 뒤 저장소 루트에서 다음 명령으로 x64 실행 파일을 만듭니다.
+
+```powershell
+dotnet publish Windows/Mobius.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded -o dist/windows-x64-portable
+```
+
+`dist\windows-x64-portable\Mobius.exe`를 실행하세요. 별도의 .NET 런타임은 필요 없습니다. Windows 세션마다 한 번만 실행되며 처음에는 알림 영역에 아이콘만 표시됩니다. 보이지 않으면 숨겨진 아이콘을 확인하세요. 로그인 시 자동 실행은 등록하지 않습니다. 아이콘을 왼쪽 클릭하면 팝오버가 열리거나 닫힙니다. Esc를 누르거나 바깥을 클릭해도 닫힙니다. Tab으로 이동하고 Enter 또는 Space로 실행하세요. 트레이 아이콘을 오른쪽 클릭하면 **Open Mobius**와 **Exit**가 표시됩니다. 하단 전원 버튼으로도 종료할 수 있습니다.
+
+사용할 CLI(네이티브 `.exe` 또는 npm `.cmd`)를 PATH에 등록하고 PATH가 바뀌면 Mobius를 다시 실행하세요. Claude와 Codex 계정이 모두 있으면 **All**, **Claude**, **Codex** 탭으로 목록을 필터링할 수 있습니다. **Add account**에서 제공자를 고르고 표시 이름을 입력하세요. 추가하면서 로그인을 시작하거나 나중에 카드의 **… → Sign in**을 선택하세요. 로그인을 마친 뒤 **… → Launch CLI**를 누르세요. 두 작업 모두 사용자 홈 폴더에서 새 터미널을 엽니다.
+
+| 제공자 | 로그인 | CLI 실행 | 프로필 환경 변수 |
+| --- | --- | --- | --- |
+| Claude | `claude auth login` | `claude` | `CLAUDE_CONFIG_DIR` |
+| Codex | `codex login` | `codex` | `CODEX_HOME` |
+
+이름, 제공자, ID는 `%LOCALAPPDATA%\Mobius\profiles.json`에 저장됩니다. **Sign in**과 **Launch CLI**는 새 터미널과 그 하위 프로세스에만 해당 제공자의 환경 변수를 설정합니다. CLI 홈이 바뀌면 `%LOCALAPPDATA%\Mobius\profiles\<GUID>`에 저장된 설정과 기록도 함께 바뀝니다. 인증 정보는 제공자가 직접 관리합니다.
+
+Mobius 밖에서도 사용하려면 로그인한 비활성 카드를 클릭하거나 **… → Set as Windows default**를 누르세요. 트레이 아이콘을 오른쪽 클릭해 제공자별 Windows 기본값 메뉴에서 선택할 수도 있습니다. 현재 프로필에는 체크 표시가 붙습니다. 위 환경 변수는 현재 Windows 사용자의 기본값으로 저장되며 **Exit**로 종료해도 유지됩니다. 톱니바퀴 메뉴에서 제공자별 기본값을 확인하고 복원할 수 있습니다. 트레이 메뉴의 **Restore previous default**를 누르면 처음 전환하기 전의 사용자 값으로 돌아가며, 원래 값이 없었다면 변수를 삭제합니다. 원래 경로와 값 형식은 `HKCU\Software\Jjssoft\Mobius\Defaults`에 보관합니다. 외부에서 값을 변경하면 복원이 차단되며, 이후 다른 기본값을 지정하면 외부에서 변경한 값이 새 복원 기준이 됩니다. 기본 프로필을 삭제하려면 먼저 다른 프로필로 전환하거나 복원하세요. **Remove**를 눌러도 복구용 제공자 파일은 남습니다.
+
+전환하거나 복원한 뒤에는 환경 변수가 갱신된 Windows 시작 메뉴 등에서 새 터미널을 여세요. 실행 중인 CLI, 셸, 터미널 앱, IDE는 다시 시작해야 합니다. 기존 앱에서 새 탭만 열면 이전 값이 유지될 수 있습니다. 셸 설정이나 별도로 지정한 환경 변수, API 키, 공유 자격 증명 저장소도 계정 선택에 영향을 줄 수 있습니다.
+
+### Windows 자동 전환 설정
+
+1. 같은 제공자의 프로필을 두 개 이상 추가하고 각각 로그인합니다. 주 프로필로 쓸 카드를 클릭해 Windows 기본값으로 지정하세요. 톱니바퀴 또는 트레이 메뉴에서 **Automatic switching…**을 엽니다. 카드의 **… → Set as primary…**를 선택하면 해당 프로필이 주 프로필로 미리 선택됩니다. 설정을 열기만 해서는 Windows 기본값이 바뀌지 않습니다.
+2. Claude 또는 Codex와 앞서 지정한 주 프로필을 선택하세요. 대체 프로필을 체크하고 **Up**, **Down**으로 순서를 정합니다. 체크한 항목만 위에서부터 사용합니다. 팝오버에서도 대체 계정 카드를 드래그하거나 카드 메뉴의 **Move up**, **Move down**으로 순서를 바꿀 수 있습니다. **Save and enable**은 선택한 제공자에만 적용됩니다. 대체 프로필 사용 중에 주 프로필이나 참여 계정을 수정하려면 주 프로필을 다시 기본값으로 지정하고 **Reload** 후 저장하세요. 규칙, 마지막 자동 전환 시각, 확인된 주 프로필 초기화 시각은 `%LOCALAPPDATA%\Mobius\auto-<provider>.json`에 저장됩니다.
+3. Claude는 기록기 행에서 사용할 프로필을 하나씩 선택해 **Install recorder**를 누르세요. 각 프로필의 `settings.json`에 PowerShell 상태 표시줄을 추가하며 기존 사용자 지정 상태 표시줄은 덮어쓰지 않습니다. **모든 대체 프로필과 주 프로필에서 각각** Claude를 재시작하고 사용해 최근 사용량을 확보하세요. 기록기는 기간별 사용률과 초기화 시각, 관측 시각을 해당 홈의 `mobius-claude-usage.json`에 저장합니다. 오래 사용하지 않으면 정보가 만료됩니다. 자동 전환을 끄거나 Mobius를 종료해도 기록기와 마지막 표본은 남습니다. 기록을 중지하려면 프로필을 삭제하기 전에 각각 **Remove recorder**를 누르고 Claude를 재시작하세요.
+
+Claude 자동 전환을 켜면 Mobius가 기록을 약 30초마다 읽습니다. Codex는 카드와 자동 전환에 같은 사용량 조회 결과를 사용합니다. 설정 창에 사용량이 없다고 나오면 로그인과 CLI 지원 여부를 확인하고 Claude는 해당 프로필로 다시 사용하세요. 사용자 지정 상태 표시줄이나 사용량을 제공하지 않는 버전·요금제에서는 정보가 없을 수 있습니다.
+
+**PRIMARY** 배지는 저장된 규칙의 주 프로필을, 체크 표시는 현재 Windows 기본값을 나타냅니다. 제공자별 스위치를 끄면 규칙이 중지되고 다시 켜면 저장된 순서대로 재개됩니다. 설정이 필요하면 설정 창이 열립니다.
+
+현재 프로필의 사용률이 한 기간이라도 100%에 도달하면 체크한 다른 대체 프로필 중 최근 잔여량이 확인된 첫 번째 항목으로 전환합니다. 사용량이 없거나 관측 후 5분이 지났거나 기간이 만료되면 잔여량을 추정하지 않습니다. 한도 도달이 확인되지 않거나 사용 가능한 대체 프로필이 없으면 현재 기본값을 유지합니다. 자동 전환 간격은 최소 3분입니다. 주 프로필의 한도 초기화 시각을 알면 차단된 기간 중 가장 늦은 초기화 시각에서 1분 더 기다립니다. Codex는 초기화 후 잔여량이 확인돼야 복귀합니다. Claude는 이전 한도 도달 기록이 남아 있고 차단된 기간이 모두 끝났다면 새 표본 없이도 복귀할 수 있습니다. 유효한 사용량 기록이 사라지면 현재 기본값을 유지합니다. 초기화 시각을 모르면 마지막 전환 이후 주 프로필의 잔여량을 확인한 최근 표본이 필요합니다.
+
+트레이의 체크 표시와 새 PowerShell의 `$env:CLAUDE_CONFIG_DIR` 또는 `$env:CODEX_HOME`으로 결과를 확인하세요. 기존 세션은 그대로 유지되며 Mobius는 프로필 간 인증 정보를 옮기지 않습니다. **Disable**은 현재 기본값을 유지합니다. 수동 지정이나 복원은 해당 제공자의 자동 전환을 끕니다. 다른 앱이 기본값을 변경하면 자동 전환이 중지되며, Mobius에서 다시 켤 수 있습니다. 원래 값으로 되돌리려면 **Restore previous default**를 사용하세요. **Exit**로 종료하면 다시 실행할 때까지 조회가 중단됩니다. .NET 10 SDK에서 `dotnet run --project Tests/WindowsAutomation/Checks.csproj`와 `dotnet run --project Tests/WindowsDefaults/Checks.csproj`를 실행하면 모의 사용자 설정으로 오프라인 검증할 수 있습니다.
+
+### Windows 사용량과 앱 업데이트
+
+자동 전환을 꺼도 각 Codex 프로필의 사용량과 한도 초기화 시간이 카드에 표시됩니다. Mobius는 ChatGPT로 로그인한 프로필마다 로컬 Codex CLI에 약 2분마다 사용량을 요청합니다. 자동 재시도 간격은 실패한 프로필에 한해 약 5분입니다. 톱니바퀴 메뉴의 **Refresh Usage**로 다시 조회할 수 있습니다. Claude Code는 사용량 기록기를 설정한 프로필에서 CLI를 실행하면 수치가 표시됩니다.
+
+**Check for Updates…**에서 현재 버전을 보고 새 버전을 조회할 수 있습니다. 자동 확인은 기본으로 켜져 있으며 하루에 한 번 실행됩니다. 새 버전이 있으면 포터블 앱에서 **Download update**를 선택하세요. 파일 크기와 SHA-256을 확인한 후 **Install and restart**를 누르면 교체하고 다시 시작합니다.
+
+Desktop 연동 및 아래 내용은 macOS 기준입니다.
+
+## macOS
+
 **Claude·Codex 계정, 이제 갈아탈 필요 없이 이어 쓰세요.**
 
 Claude나 Codex를 여러 구독 계정으로 쓰고 계신가요? 한도가 다 차면 로그아웃하고, 다른 계정으로

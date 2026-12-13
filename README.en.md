@@ -2,6 +2,53 @@
 
 [한국어](README.md) | **English**
 
+## Windows · CLI profiles
+
+From the repository root on Windows with the .NET 10 SDK, publish a standalone x64 executable.
+
+```powershell
+dotnet publish Windows/Mobius.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded -o dist/windows-x64-portable
+```
+
+Run `dist\windows-x64-portable\Mobius.exe`. No separate .NET runtime is required. Mobius runs once per Windows session and starts in the notification area, possibly under hidden icons. It does not register for startup at login. Left-click the icon to toggle the popover. Press Esc or click outside to dismiss it. Tab moves between controls and Enter or Space activates them. Right-click the tray icon for **Open Mobius** or **Exit**. The power button also exits Mobius.
+
+Install the provider CLI on PATH (native `.exe` or npm `.cmd`) and restart Mobius after PATH changes. When both providers have accounts, use **All**, **Claude** or **Codex** to filter the popover. Click **Add account**, choose a provider and enter a display name. You can start sign-in when adding the account or choose **Sign in** from its **…** menu later. Complete the provider flow, then choose **… → Launch CLI**. Both actions open a terminal in your home folder.
+
+| Provider | Sign in | Launch CLI | Profile variable |
+| --- | --- | --- | --- |
+| Claude | `claude auth login` | `claude` | `CLAUDE_CONFIG_DIR` |
+| Codex | `codex login` | `codex` | `CODEX_HOME` |
+
+Mobius stores names, providers and IDs in `%LOCALAPPDATA%\Mobius\profiles.json`. **Sign in** and **Launch CLI** set the selected provider's variable only for that terminal and its children. Each CLI home at `%LOCALAPPDATA%\Mobius\profiles\<GUID>` also selects the settings and history stored there. The provider handles credentials directly.
+
+To use a signed-in profile outside Mobius, click its inactive card, choose **… → Set as Windows default**, or right-click the tray icon and pick it under the provider's Windows default. The checkmark shows the current profile. Mobius saves the variable as a Windows user default that persists after **Exit**. Use the gear menu to view defaults or restore a provider. **Restore previous default** in the tray menu returns that provider to its original user value before the first switch, removing the override if it was absent. Mobius keeps the original path and type under `HKCU\Software\Jjssoft\Mobius\Defaults`. An outside edit blocks restore. Setting another default then saves that edit as the new original. Switch or restore before removing an active profile. **Remove** keeps provider files for recovery.
+
+After either action, open a fresh terminal from a Windows launcher that has refreshed its environment, such as Start. Restart running CLIs, shells, terminal hosts and IDEs. A new tab in an old process can inherit stale values. Shell configuration, explicit overrides, API keys and shared credential stores can still affect account selection.
+
+### Optional automatic switching on Windows
+
+1. Add and sign in to at least two profiles for the same provider. Click the intended primary to make it the Windows default. Open **Automatic switching…** from the gear or tray menu, or choose **… → Set as primary…** to preselect a profile in settings. Opening settings leaves Windows defaults unchanged.
+2. Select Claude or Codex and the same primary. Check the fallbacks you want and move them with **Up** and **Down**. Only checked profiles participate, top first. You can also reorder configured fallbacks in the popover by dragging cards or using **Move up** and **Move down** in the card menu. **Save and enable** applies just this provider. To change the primary or participating accounts while on a fallback, manually select the primary again, **Reload** the dialog and save. Rules, last switch and known primary reset persist in `%LOCALAPPDATA%\Mobius\auto-<provider>.json`.
+3. For Claude, select each participating profile in the recorder row and click **Install recorder** separately. This adds a PowerShell status line in that profile’s `settings.json`. Mobius leaves custom status lines intact. Restart and use Claude in **each** profile, including every fallback, to warm up usage. The recorder caches window percentages, resets and observation time in `mobius-claude-usage.json` in that home. Idle profiles go stale. **Remove recorder** per profile before removing the profile to stop recording, then restart Claude. Disabling switching or exiting Mobius leaves the recorder and last sample in place.
+
+When Claude switching is on, Mobius reads recorder samples about every 30 seconds. Codex shares the same usage readings between cards and switching. Check the dialog for missing usage, check sign-in and CLI support, and use Claude again to refresh samples. Custom status lines and versions or plans without usage can leave profiles unavailable.
+
+The **PRIMARY** badge marks the saved rule’s primary. The checkmark tracks the Windows default. Turn the provider switch off to disable its rule or on to resume the saved order. If setup is needed, settings opens.
+
+When any current window reaches 100%, Mobius chooses the first other checked fallback with recent available capacity. Samples older than five minutes, missing usage and expired windows cannot establish capacity. Without evidence of exhaustion or a usable fallback the default stays put. Automatic changes are at least three minutes apart. For a known primary reset, Mobius waits until one minute after the latest blocking reset. Codex needs a healthy post-reset reading. Claude can return while idle when a retained usage report confirms the remembered limit and the grace period has passed for every exhausted window. If the usage report is missing or invalid, the fallback stays active. With no known reset, return requires a fresh healthy primary reading observed after the last switch.
+
+Check the tray checkmark and the provider variable in a fresh PowerShell session with `$env:CLAUDE_CONFIG_DIR` or `$env:CODEX_HOME`. Existing sessions keep their environment. Mobius does not move credentials between profiles. **Disable** keeps the current default. Setting or restoring a default manually disables that provider’s rule. An external default change disables the rule until you enable it again. **Restore previous default** undoes the managed changes. **Exit** stops checks until restart. For offline verification run `dotnet run --project Tests/WindowsAutomation/Checks.csproj` and `dotnet run --project Tests/WindowsDefaults/Checks.csproj` with the .NET 10 SDK. Both use simulated user settings.
+
+### Windows usage and app updates
+
+Codex cards show usage and reset times even when automatic switching is off. Mobius asks the local Codex CLI for usage about every two minutes per profile signed in with ChatGPT. If a profile’s request fails, Mobius retries after about five minutes. Use **Refresh Usage** in the gear menu to request a fresh reading. Claude Code cards read from the usage recorder after you set it up and run Claude Code with that profile.
+
+Choose **Check for Updates…** to see your current version and check for a release. Automatic checks are on by default and run once a day. When a new version is available, choose **Download update** in the portable app. Once the size and SHA-256 are verified, choose **Install and restart** to apply it.
+
+Desktop integration and the rest of this guide apply to macOS.
+
+## macOS
+
 **Stop juggling Claude and Codex accounts. Let them flow.**
 
 Using Claude or Codex with multiple subscription accounts? Hit the limit, log out,

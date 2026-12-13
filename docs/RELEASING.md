@@ -89,3 +89,19 @@ xcrun stapler validate dist/Mobius-<버전>.dmg
 - 앱은 샌드박스가 아니고 `/usr/bin/security`·`claude`·Desktop 실행 등 자식 프로세스를 spawn하지만,
   하드닝 런타임은 자식 프로세스 spawn을 막지 않으므로 **엔titlement 파일 없이** 공증이 통과한다.
   (혹시 공증이 특정 항목을 거부하면 최소 엔titlement plist를 추가한다.)
+
+## Windows x64 포터블 릴리스
+
+1. `Windows/Mobius.csproj`의 `Version`을 `MAJOR.MINOR.PATCH` 형식으로 올리고 PR을 `main`에 병합한다. Windows 버전은 macOS 버전과 별도로 관리한다.
+2. 병합 커밋에 `windows-v<버전>` 태그를 달아 푸시한다. 첫 버전을 배포하는 예시는 아래와 같다.
+
+   ```powershell
+   git fetch origin main
+   git tag windows-v0.1.0 origin/main
+   git push origin refs/tags/windows-v0.1.0
+   ```
+
+3. GitHub Actions의 **Windows portable release**가 태그와 프로젝트 버전을 검증하고 업데이트 테스트를 실행한다. 성공하면 안정 릴리스에 `Mobius-windows-x64.exe`를 올린다.
+4. `gh release view windows-v0.1.0`으로 배포를 확인한다. 이후 릴리스는 기존 버전에서 **Check for Updates… → Download update → Install and restart**를 실행해 확인한다.
+
+업데이트 클라이언트는 `jjssoft/mobius` GitHub Releases의 안정 Windows 태그와 업로드된 자산의 크기 및 SHA-256을 확인한다. GitHub가 제공하는 해시로 다운로드의 무결성을 검증한다. Windows Authenticode 서명은 별도로 구성해야 한다.

@@ -1,6 +1,8 @@
 .build/
 .swiftpm/
 dist/
+Windows/bin/
+Windows/obj/
 *.xcodeproj
 .DS_Store
 .omc/
