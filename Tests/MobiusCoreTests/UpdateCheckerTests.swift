@@ -11,6 +11,35 @@ final class UpdateCheckerTests: XCTestCase {
         XCTAssertNil(UpdateChecker.parse(Data(#"{"tag_name":"v"}"#.utf8)))
     }
 
+    func testIntelRejectsMissingAndIncompatibleAssets() {
+        for names in [[], ["Mobius-1.2.3.dmg", "Mobius-1.2.3-arm64.dmg",
+                           "Mobius-1.2.2-x86_64.dmg", "Mobius-1.2.3-universal.dmg.zip"]] {
+            let info = ReleaseInfo(version: "1.2.3", url: "", assetNames: names)
+            XCTAssertNil(info.downloadURL(forIntel: true))
+            #if arch(x86_64)
+            XCTAssertNil(info.downloadURL)
+            #endif
+        }
+    }
+
+    func testIntelPrefersNativeAssetFromReleaseJSON() throws {
+        let data = Data(#"{"tag_name":"v1.2.3","html_url":"https://github.com/chussum/mobius","assets":[{"name":"Mobius-1.2.3-universal.dmg"},{"name":"Mobius-1.2.3-x86_64.dmg"}]}"#.utf8)
+        let info = try XCTUnwrap(UpdateChecker.parse(data))
+        XCTAssertEqual(info.downloadURL(forIntel: true)?.absoluteString,
+                       "https://github.com/chussum/mobius/releases/download/v1.2.3/Mobius-1.2.3-x86_64.dmg")
+    }
+
+    func testIntelAcceptsUniversalDMG() {
+        let info = ReleaseInfo(version: "1.2.3", url: "", assetNames: ["Mobius-1.2.3-universal.dmg"])
+        XCTAssertEqual(info.downloadURL(forIntel: true)?.lastPathComponent, "Mobius-1.2.3-universal.dmg")
+    }
+
+    func testAppleSiliconKeepsDefaultURL() {
+        let info = ReleaseInfo(version: "1.2.3", url: "", assetNames: ["Mobius-1.2.3-x86_64.dmg"])
+        XCTAssertEqual(info.downloadURL(forIntel: false)?.absoluteString,
+                       "https://github.com/chussum/mobius/releases/download/v1.2.3/Mobius-1.2.3.dmg")
+    }
+
     func testVersionCompare() {
         XCTAssertTrue(UpdateChecker.isNewer("0.1.6", than: "0.1.5"))
         XCTAssertTrue(UpdateChecker.isNewer("0.1.10", than: "0.1.5")) // 문자열 비교 함정

@@ -143,6 +143,8 @@ Click **∞** in the menu bar to open the account list. To make an installer, qu
 
 `-` selects ad hoc signing for local use. Gatekeeper may block the unnotarized app. Follow the first-launch instructions above only for a build you trust. Rebuilding may prompt for Keychain access again.
 
+On Intel, the app offers downloads only for `Mobius-<version>-x86_64.dmg` or `Mobius-<version>-universal.dmg`. Otherwise, it shows manual installation guidance.
+
 ## Getting started
 
 1. Menu bar ∞ icon → **Add Account** at the bottom
